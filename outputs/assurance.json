@@ -1,0 +1,18 @@
+{
+ "tracts": 1775,
+ "observed": 1319.0,
+ "predicted_held_out": 1774.704577590534,
+ "dmv_2019_24": 318.15000000000003,
+ "reference_index": 1.0,
+ "evidence_scope": {
+  "clearly below": 1641,
+  "clearly above": 716,
+  "not distinguishable": 333
+ },
+ "evidence_scope_unlisted": {
+  "clearly below": 1140,
+  "clearly above": 179,
+  "not distinguishable": 151
+ },
+ "cure_share_outside_envelope": 0.47492957746478875
+}

@@ -1,0 +1,367 @@
+<title>AV Validation Gap Findings</title>
+<script>/* the map's theme: medium by default, dark when the system asks for it; ?theme=light|medium|dark overrides */
+(function(){ var q = null; try { q = new URLSearchParams(location.search).get("theme"); } catch (e) {}
+  var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+  var cur = document.documentElement.dataset.theme;   // a theme the viewer already set wins over the default
+  document.documentElement.dataset.theme = /^(light|medium|dark)$/.test(q || "") ? q : (cur || (dark ? "dark" : "medium")); })();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600&display=swap">
+<!--__STYLE__-->
+<style>
+/* the findings page keeps its own headline tiles: the map's compact header row (17 Nov) is for the map */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;width:auto}
+.stat{padding:16px 18px;gap:4px}
+.stat .eyebrow{font-size:11.5px}
+.stat .big{font-size:clamp(26px,3.4vw,34px)}
+.stat .big small{display:inline;font-size:.5em;margin-top:0;font-family:var(--mono)}
+.stat p{font-size:13.5px}
+@media (max-width:980px){ .stats,.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:640px){ .stats,.fgrid{grid-template-columns:1fr} }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="sign"><i></i>AV Validation Gap · California</span>
+    <h1>What we found, and how to read the map</h1>
+    <p class="lede">The findings and method notes behind the map: what the disengagement-risk and crash-risk maps show, what drives them, and how far to trust them.
+      Scores are relative: they rank places, and they do not rate whether AVs are safe.</p>
+    <p><a class="btn maplink" href="__MAP_URL__" target="_blank" rel="noopener">Open the map ↗</a></p>
+  </header>
+
+  <section class="stats" aria-label="Headline figures">
+    <div class="stat cov"><div class="eyebrow">Disengagement reports behind the map</div>
+      <div class="big" id="s-listed">–</div><p id="s-listed-p"></p></div>
+    <div class="stat"><div class="eyebrow">Checked against real AV crashes</div>
+      <div class="big" id="s-check">–</div><p id="s-check-p"></p></div>
+    <div class="stat"><div class="eyebrow" id="s-agree-eb">Two crash records agree</div>
+      <div class="big" id="s-agree">ρ 0.49 <small>and 0.39</small></div>
+      <p id="s-agree-p0" hidden></p>
+      <p>A model trained on the DMV's 2019–24 crash reports ranks Waymo's 2025–26 CPUC collisions within each county (0.49), and the reverse holds too (0.39). Different regulators, years and operators. Both are weaker in Los Angeles (0.46 and 0.19) than in San Francisco (0.54 and 0.42).</p></div>
+    <div class="stat gap"><div class="eyebrow">Beyond this map</div>
+      <div class="big" id="s-gap">–</div><p id="s-gap-p"></p></div>
+  </section>
+
+  <section class="findings" aria-label="What the map shows">
+    <div><div class="eyebrow">Findings</div><h2>What the map shows</h2></div>
+    <div class="fgrid" id="findings"></div>
+  </section>
+
+  <section class="panel drivers" aria-label="What drives disengagement risk" id="dissec">
+    <div style="display:grid;gap:10px;align-content:start;min-width:0">
+      <div class="eyebrow">Disengagement risk · the specialised layers</div>
+      <h2>Each road situation is its own model, checked against police-reported crashes</h2>
+      <p class="sub" style="color:var(--ink2);font-size:13.5px">One row per layer: the road situation DMV reports name, the mapped feature its rate scales with, and how many reports name it. The dot asks whether 500 m cells denser in that feature have a higher share of the matching crash type among police-reported crashes (CCRS 2022–24, four counties): odds ratio with its bootstrap range, where right of 1 means yes.</p>
+      <div class="ckey"><span class="key"><i style="background:var(--accent)"></i>Raises its own crash type</span>
+        <span class="key"><i style="background:var(--muted)"></i>Not specific</span></div>
+      <div class="chart" id="dislayers"></div>
+    </div>
+    <div class="txt" id="dislayers-txt"></div>
+  </section>
+
+  <section class="panel drivers" aria-label="What drives the crash-risk map">
+    <div style="display:grid;gap:10px;align-content:start;min-width:0">
+      <div class="eyebrow">Crash-risk model · what it responds to</div>
+      <h2>What drives the crash-risk map</h2>
+      <p class="sub" style="color:var(--ink2);font-size:13.5px">Each row: how much expected collisions change from a tract at the 25th percentile of that feature to one at the 75th, among tracts on this map. Bar: 90% range over 200 refits on resampled neighbourhoods.</p>
+      <div class="ckey"><span class="key"><i style="background:var(--accent)"></i>Main model (CPUC 2025–26)</span>
+        <span class="key"><i style="width:18px;height:6px;border-radius:3px;background:var(--accent);opacity:.35"></i>90% range</span>
+        <span class="key"><i style="border-radius:1px;transform:rotate(45deg);width:8px;height:8px;border:1.5px solid var(--ink2);background:transparent"></i>Second model (DMV 2019–24)</span></div>
+      <div class="chart" id="drivers"></div>
+    </div>
+    <div class="txt" id="drivers-txt"></div>
+  </section>
+
+  <section class="two">
+    <div class="panel card">
+      <div class="eyebrow">Risk layer · model output</div>
+      <h2>Expected miles per disengagement by company, the year after the record ends</h2>
+      <p class="sub">Companies with at least one 2024 disengagement and 1,000+ miles. Empirical-Bayes rate from CA DMV filings 2020–2024: each company's recent miles, weighed against the fleet.
+        The bar is the 90% range, and it includes the 2–3× year-to-year swings companies actually show. Further right is better.</p>
+      <div class="ckey"><span class="key"><i style="background:var(--accent)"></i>Model estimate</span>
+        <span class="key"><i style="background:transparent;border:2px solid var(--ink2)"></i>2024 filed rate</span>
+        <span class="key"><i style="width:18px;height:4px;border-radius:2px;background:var(--r1)"></i>90% range</span></div>
+      <div class="chart" id="risk"></div>
+    </div>
+    <div class="panel card">
+      <div class="eyebrow">Coverage layer · observed</div>
+      <h2>Tracts in driverless deployment filings</h2>
+      <p class="sub">Tracts listed each month in CPUC filings (Waymo and Cruise). Until the counts were redacted in 2025,
+        the filings also showed how many of those tracts had any trip.</p>
+      <div class="ckey"><span class="key"><i style="background:var(--accent)"></i>Listed in filing</span>
+        <span class="key"><i style="background:var(--gap)"></i>Listed and had ≥1 trip</span></div>
+      <div class="chart" id="series"></div>
+    </div>
+  </section>
+
+  <section class="panel method" aria-label="How to read this">
+    <div><h3>“Listed” is an upper bound</h3>
+      <p>A tract counts as covered when an operator lists it in its CPUC monthly filing. Before March 2024, 95–98% of the ~250 listed San Francisco tracts had trips.
+        When the footprint expanded to 1,498 tracts, only 13–40% had any trip (Mar–Dec 2024): newly authorised areas are listed long before they are driven. Blue means authorised service area. It does not mean tested.</p></div>
+    <div><h3>No record is not the same as dangerous</h3>
+      <p>“Nothing like it listed” means the public has no driverless safety evidence from places like this one: it is a statement about evidence.
+        San Francisco's transportation authority has proposed opening each new geography to an operator only after it shows a performance record (SFCTA permitting framework, 2025); those tracts mark where no public record of that kind exists yet.
+        Place risk comes from a Waymo collision model using census and OpenStreetMap road features (2025–26; held-out deviance −39 to −44% on unseen neighbourhoods; city ranking matches NHTSA crash reports, ρ 0.74; and, out of time, it ranks where 2019–24 DMV-reported AV crashes happened, ρ 0.39 within county, including a different operator's). Read it as a ranking with a 90% range, and rank within a county: across metros the level can be off by about ×/÷2.6.
+        Read it within a county: across metros the level can be off by about ×/÷2.6. It is not a count forecast. The model counts all reported collisions,
+        whoever was at fault, so it measures exposure to conflict and assigns no blame. Read by local LLMs, the crash reports say another road user moved into the AV in 77–93% of autonomous-mode crashes.</p></div>
+    <div><h3>Disengagement risk is a relative index from a closed record</h3>
+      <p>California replaced disengagement reports with new metrics from 1 July 2026, so the 2020–2024 reports are a closed record.
+        The disengagement-risk map and the company chart describe the era of supervised testing: read them as where test vehicles needed a human most, relative to an average California road mile, not as a current safety rating or a forecast of takeovers.
+        Every value carries a 90% range from a Monte Carlo over the company estimates, the freeway rate, how unnamed reports are treated and how strongly each feature scales.</p></div>
+    <div><h3>Synthetic data cannot fill the gap</h3>
+      <p>With no new reports coming, we tested synthetic data made with 2025–26 methods (notebooks 18–21). Simulated futures show that a newly served county's own crash record needs <span id="m-fut">about two years</span> to test this map.
+        Synthetic tract tables from six modern generators added little to the real tracts: the best (ForestFlow and TabPFN v2) added about 1 point of held-out fit to the crash model, with both 90% intervals over regions including zero, and copula or ARF tables cost it 8.6–10.4 points.
+        Synthetic rows labelled by the real-data model lifted a weaker model (a neural network, 0.27 to 0.53) only up to the model itself (0.55).
+        LLM-written crash reports helped a small classifier tell whether the AV was moving in real 2026 reports (+4.3 points), but reports set in the old 2019–24 era helped as much: they add examples, not knowledge of what changed.
+        Across four other kinds of classifier the pattern held. Only a simple embedding probe gained more from 2025–26 reports than from old-era ones, most likely from NHTSA's report format. No classifier trained with synthetic reports beat Qwen3.5-9B asked with no examples (0.966 on the moving question). The map therefore uses real records only.</p></div>
+  </section>
+
+  <footer>
+    <span>The map: <a href="__MAP_URL__" target="_blank" rel="noopener">AV Validation Gap MVP</a>.</span>
+    <span>Sources: CPUC AV deployment quarterly filings (Mar 2022 – <span id="asof"></span>); CPUC decision of 14 Aug 2026 (18 counties);
+      CA DMV disengagement and mileage reports 2020–2024 (incl. first-time filers); DMV collision reports 2019–2024 via Xu, Jiao &amp; Chen (2025), re-geocoded; NHTSA SGO 2021-01; ACS 2019–2023 5-year estimates; Census 2023 TIGER/gazetteer; Caltrans traffic counts (AADT). Crash and disengagement narratives read by Qwen3.5-9B and Gemma 4 12B, run locally.</span>
+    <span>Road features: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database License (ODbL), via Geofabrik.</span>
+    <span>UC Berkeley capstone · AV Validation Gap team. <span id="buildstamp"></span></span>
+  </footer>
+</div>
+<div class="ctip" id="ctip" hidden></div>
+
+<script>
+// The findings page of the MVP (build_app.py): the same outputs as the map, no map code.
+const D = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? "–" : Math.round(n).toLocaleString("en-US");
+const pct = (v, d = 0) => v == null ? "–" : (100 * v).toFixed(d) + "%";
+const money = v => v == null ? "–" : "$" + Math.round(v / 1000) + "k";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const xf = lv => { const m = Math.exp(lv); return "×" + (m >= 10 ? m.toFixed(0) : m >= 2 ? m.toFixed(1) : m.toFixed(2)); };
+const listAnd = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
+const quant = (s, p) => { const h = (s.length - 1) * p, a = Math.floor(h); return s[a] + (s[Math.min(a + 1, s.length - 1)] - s[a]) * (h - a); };
+const rawOf = (f, v) => { const tr = LAB[f][2]; return v == null ? null : tr === "exp" ? Math.exp(v) : tr === "expm1" ? Math.expm1(v) : v; };
+function showRaw(f, x){
+  if (x == null) return "–";
+  const [, unit, tr] = LAB[f];
+  if (tr === "pct") return (100 * x).toFixed(x < .095 && x > 0 ? 1 : 0) + "%";
+  if (unit === "$") return money(x);
+  if (unit === "sq mi") return (x < 1 ? x.toFixed(2) : x.toFixed(1)) + " sq mi";
+  return fmt(x) + " " + unit.replace("residents ", "");
+}
+
+const T = D.tracts;
+const EX = D.explain, F = EX.features, LAB = EX.labels;
+const COEF = F.map(f => EX.coef[f]), COEF2 = F.map(f => EX.coef_second[f]), REF = F.map(f => EX.reference[f]);
+const BOOT = EX.boot, FEAT = D.feat, OBS = D.obs, ANAL = D.anal, OFFC = D.offCounties || [], FILED = new Set(D.filedCounties || []);
+const DIS = D.dis || T.map(() => null), DM = D.disMeta || {};
+// notebook 19: what a newly served county’s own crash record would show, from simulated futures
+const FUT = D.futures || null;
+// first checkpoint at which a Flag-type difference is found in 80% of futures, in words
+const futWhen = () => { if (!FUT) return null; const u = FUT.power["unlike places differ"].slope;
+  const k = Object.keys(u).map(Number).sort((a, b) => a - b).find(q => u[q] >= .8);
+  return k == null ? "more than " + Math.max(...Object.keys(u).map(Number)) / 4 + " years" : k % 4 ? k + " quarters" : k === 4 ? "a year" : ["", "a year", "two years", "three years"][k / 4] || k / 4 + " years"; };
+function contrib(i, base){ const x = FEAT[i], y = base == null ? REF : FEAT[base]; return x.map((v, j) => COEF[j] * (v - y[j])); }
+const logRisk = i => EX.constant + contrib(i).reduce((a, b) => a + b, 0);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const polTip = l => "Police-reported crashes (CCRS 2022–24): in 500 m cells denser in " + l.feature + ", the share of crashes " + l.crashType +
+  " has odds ratio " + l.or.toFixed(2) + " (bootstrap range " + l.lo.toFixed(2) + "–" + l.hi.toFixed(2) + ", " + fmt(l.crashes) + " crashes of that kind). " +
+  (l.raises ? "The layer marks where its situation happens." : "The layer does not mark its own kind of crash.");
+
+/* ---------------- headline figures ---------------- */
+(function stats(){
+  const served = T.filter(t => t[8]).length, X = D.context, nd = DIS.filter(Boolean).length;
+  if (DM.reports){
+    $("#s-listed").innerHTML = fmt(DM.reports) + ' <small>' + DM.companies + ' companies</small>';
+    $("#s-listed-p").textContent = "DMV disengagement reports, 2020–24, each read for its road situation by two local LLMs. " + fmt(nd) + " tracts on this map (" + X.scope + ") get a risk per mile with a 90% range; " + fmt(served) + " are in Waymo's current service area (CPUC filing, " + D.asOf + ").";
+    $("#s-check").innerHTML = 'ρ ' + DM.rhoCrashPerKm.toFixed(2) + ' <small>per km, within county</small>';
+    $("#s-check-p").textContent = "Built with no crash data, the map ranks " + fmt(DM.crashes) + " DMV-reported autonomous-mode collisions (2019–24) about as well as crossing density does (" + DM.rhoCrossingsPerKm.toFixed(2) + "); the road-length version it replaces scored " + DM.rhoRev2PerKm.toFixed(2) + ". The riskiest tenth of 500 m cells holds " + pct(DM.cellTopCrashes) + " of those crashes on " + pct(DM.cellTopKm) + " of the road km.";
+  } else {
+    $("#s-listed").innerHTML = fmt(T.length) + ' <small>' + X.scope + '</small>';
+    $("#s-listed-p").textContent = "Each has a crash-risk percentile with a 90% range. " + fmt(served) + " are in Waymo's current service area (CPUC filing, " + D.asOf + "); the rest are scored as if served at a typical level.";
+    $("#s-check").closest(".stat").hidden = true;
+  }
+  $("#s-gap").innerHTML = X.noFiling + ' <small>of ' + X.authorised + ' counties</small>';
+  if (D.assurance){
+    const A = D.assurance, pc = v => Math.round(100 * v) + "%";
+    $("#s-agree-eb").textContent = "Crash model, on places it never saw";
+    $("#s-agree").innerHTML = pc(A.cap.all[0]) + ' <small>of collisions on 10% of road</small>';
+    $("#s-agree-p0").hidden = false;
+    $("#s-agree-p0").textContent = "Each of " + fmt(A.tracts) + " listed tracts is scored by a model that never saw its region. The tenth of listed road km it ranks highest holds " +
+      pc(A.cap.all[0]) + " of Waymo's 2025–26 collisions (90% range " + pc(A.cap.all[1]) + "–" + pc(A.cap.all[2]) + "; no ranking could exceed " + pc(A.cap.allCeil) + ") and " + pc(A.cap.dmv[0]) +
+      " of the DMV's 2019–24 autonomous-mode crashes. Inside one county the same tenth holds " + pc(A.cap.sf[0]) + " in San Francisco (ceiling " + pc(A.cap.sfCeil) + ") and " + pc(A.cap.la[0]) +
+      " in Los Angeles (ceiling " + pc(A.cap.laCeil) + "). Counts do not transfer: held out, the model predicts " + (1 / A.C.sf).toFixed(1) + "× the collisions filed in San Francisco and " + (1 / A.C.la).toFixed(2) +
+      "× those in Los Angeles, so the map shows a relative index (notebook 25). The two crash records also agree:";
+  }
+  if (D.build) $("#buildstamp").textContent = "Built " + D.build.date + (D.build.commit ? " from commit " + D.build.commit : "") + " · notebooks " + D.build.notebooks + " · filings through " + D.asOf + ".";
+  $("#s-gap-p").textContent = "The CPUC authorised driverless service in " + X.authorised + " counties on 14 Aug 2026. " + X.noFiling + " have no deployment filing, so " + (X.noFilingResidents / 1e6).toFixed(1) + "M residents have no local crash record to model." +
+    (FUT ? " Once service starts, a county’s own record takes about " + futWhen() + " to test the map (simulated futures, notebook 19)." : "");
+  $("#asof").textContent = D.asOf;
+})();
+
+(function chartTips(){
+  const tipEl = $("#ctip");
+  document.addEventListener("pointermove", e => {
+    const g = e.target.closest && e.target.closest(".chart [data-tip]");
+    if (!g){ tipEl.hidden = true; return; }
+    tipEl.innerHTML = g.dataset.tip; tipEl.hidden = false;
+    const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - w - 8)) + "px";
+    tipEl.style.top = Math.max(8, e.clientY - h - 12) + "px";
+  });
+})();
+
+/* ---------------- what drives the map ---------------- */
+function spearman(a, b){
+  const rank = v => { const o = v.map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]), r = new Array(v.length);
+    for (let i = 0; i < o.length;){ let j = i; while (j + 1 < o.length && o[j + 1][0] === o[i][0]) j++; for (let k = i; k <= j; k++) r[o[k][1]] = (i + j) / 2; i = j + 1; } return r; };
+  const ra = rank(a), rb = rank(b), n = a.length, ma = (n - 1) / 2;
+  let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++){ const x = ra[i] - ma, y = rb[i] - ma; sab += x * y; saa += x * x; sbb += y * y; }
+  return sab / Math.sqrt(saa * sbb);
+}
+const scored = T.map((t, i) => i).filter(i => FEAT[i] && T[i][11] != null);
+const RHO_X = spearman(scored.map(logRisk), scored.map(i => FEAT[i][F.indexOf("log_crossing_density")]));
+function driversChart(){
+  const q = j => { const s = scored.map(i => FEAT[i][j]).sort((a, b) => a - b); return [quant(s, .25), quant(s, .75)]; };
+  const R = F.map((f, j) => { const [a, b] = q(j), d = b - a, bs = BOOT.map(r => r[j] * d).sort((p, q) => p - q);
+    return { f, j, a, b, e:COEF[j] * d, lo:quant(bs, .05), hi:quant(bs, .95), e2:COEF2[j] * d, same:BOOT.filter(r => Math.sign(r[j]) === Math.sign(COEF[j])).length / BOOT.length }; })
+    .sort((p, q) => q.e - p.e);
+  const w = 720, lw = 210, rw = 20, rowH = 26, top = 8, h = top + R.length * rowH + 30;
+  const lo = Math.log(.5), hi = Math.log(32), x = v => lw + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (w - lw - rw);
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Multiplier on expected collisions from the 25th to the 75th percentile of each model feature">';
+  [.5, 1, 2, 4, 8, 16, 32].forEach(v => s += '<line x1="' + x(Math.log(v)) + '" x2="' + x(Math.log(v)) + '" y1="' + top + '" y2="' + (h - 24) + '" stroke="' + (v === 1 ? "var(--ink2)" : "var(--line)") + '"/>' +
+    '<text x="' + x(Math.log(v)) + '" y="' + (h - 8) + '" text-anchor="middle" class="mono">' + v + '×</text>');
+  R.forEach((r, k) => { const y = top + k * rowH + rowH / 2, f = r.f;
+    const tipTxt = '<b>' + esc(LAB[f][0]) + '</b><br>' + showRaw(f, rawOf(f, r.a)) + ' → ' + showRaw(f, rawOf(f, r.b)) + ' (25th → 75th percentile on this map)<br>Main model ' + xf(r.e) + ' (90% range ' + xf(r.lo) + '–' + xf(r.hi) + ')<br>Second model ' + xf(r.e2) +
+      '<br>Same direction in ' + Math.round(100 * r.same) + '% of refits';
+    s += '<g data-tip="' + esc(tipTxt) + '"><rect class="hov" x="0" y="' + (y - rowH / 2) + '" width="' + w + '" height="' + rowH + '" fill="transparent"/>' +
+      '<text x="0" y="' + (y + 4) + '" class="lab">' + esc(LAB[f][0]) + '</text>' +
+      '<line x1="' + x(r.lo) + '" x2="' + x(r.hi) + '" y1="' + y + '" y2="' + y + '" stroke="var(--accent)" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="M' + x(r.e2) + ' ' + (y - 5.5) + ' l5.5 5.5 -5.5 5.5 -5.5 -5.5z" fill="var(--surface)" stroke="var(--ink2)" stroke-width="1.5"/>' +
+      '<circle cx="' + x(r.e) + '" cy="' + y + '" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/></g>'; });
+  $("#drivers").innerHTML = s + '</svg>';
+  const S = EX.summary, top3 = R.slice(0, 3);
+  const unstable = R.filter(r => r.same < .8).sort((a, b) => a.same - b.same).map(r => LAB[r.f][0].toLowerCase() + " (" + Math.round(100 * r.same) + "%)");
+  $("#drivers-txt").innerHTML =
+    '<div><h3>The map mostly measures marked crossings</h3><p>Ranking the tracts on this map by marked crossings per square mile alone gives nearly the same order as the crash-risk score (<b>ρ ' + RHO_X.toFixed(2) + '</b>). ' +
+    'In San Francisco and Los Angeles, crossings and signals account for <b>' + Math.round(100 * S.variance_share["Crossings and signals"]) + '%</b> of the spread in the score, housing and density for ' + Math.round(100 * S.variance_share["Housing and density"]) + '% (notebook 13). ' +
+    'The three largest effects (' + listAnd(top3.map(r => LAB[r.f][0].toLowerCase() + " " + xf(r.e))) + ') are the same in the second model, trained on a different regulator\'s records.</p></div>' +
+    '<div><h3>Read crossings as a sign of activity</h3><p>Marked crossings stand in for foot traffic, dense street grids and busy kerbs, where an AV meets the most conflict. They are mapped by OpenStreetMap volunteers, more thoroughly in some places than others. ' +
+    'The model does not say crossings cause collisions, and removing them would not make a street safer. That is why the map explains each score but has no “what if this tract had fewer crossings” sliders.</p></div>' +
+    '<div><h3>How each explanation is built</h3><p>The model is log-linear, so a tract\'s score splits exactly into one factor per feature, measured against a typical listed tract: the factors multiply back to the score, with no approximation. ' +
+    'The same 200 refits behind the 90% ranges give each factor a range. A factor whose direction changes between refits is marked uncertain and left out of the summary sentence' + (unstable.length ? '. Least stable: ' + listAnd(unstable) + ' of refits keep their direction' : '') + '.</p></div>';
+}
+
+/* ---------------- what drives disengagement risk (notebook 17) ---------------- */
+function disLayersChart(){
+  const L = (DM.layers || []).slice().sort((a, b) => b.or - a.or);
+  if (!L.length){ $("#dissec").hidden = true; return; }
+  const w = 720, lw = 230, rw = 84, rowH = 32, top = 26, h = top + L.length * rowH + 30;
+  const lo = .9, hi = 1.35, x = v => lw + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (w - lw - rw);
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Police-crash check of each specialised disengagement layer: odds ratio of its own crash type">';
+  [.9, 1, 1.1, 1.2, 1.3].forEach(v => s += '<line x1="' + x(v) + '" x2="' + x(v) + '" y1="' + (top - 8) + '" y2="' + (h - 24) + '" stroke="' + (v === 1 ? "var(--ink2)" : "var(--line)") + '"/>' +
+    '<text x="' + x(v) + '" y="' + (h - 8) + '" text-anchor="middle" class="mono">' + v.toFixed(1) + '×</text>');
+  s += '<text x="' + (w - rw + 8) + '" y="' + (top - 10) + '" class="mono">reports</text>';
+  L.forEach((l, k) => { const y = top + k * rowH + rowH / 2, col = l.raises ? "var(--accent)" : "var(--muted)";
+    const tipTxt = '<b>' + esc(cap(l.feature)) + '</b> · ' + esc(l.situation) + (l.road === "freeway" ? " on freeways" : " on surface streets") + '<br>' + esc(polTip(l)) + '<br>' + fmt(l.reports) + ' DMV reports name this situation';
+    s += '<g data-tip="' + esc(tipTxt) + '"><rect class="hov" x="0" y="' + (y - rowH / 2) + '" width="' + w + '" height="' + rowH + '" fill="transparent"/>' +
+      '<text x="0" y="' + (y - 1) + '" class="lab">' + esc(cap(l.feature)) + '</text>' +
+      '<text x="0" y="' + (y + 12) + '" font-size="10.5">' + esc(l.situation) + (l.road === "freeway" ? ", freeway" : "") + '</text>' +
+      '<line x1="' + x(l.lo) + '" x2="' + x(l.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>' +
+      '<circle cx="' + x(l.or) + '" cy="' + y + '" r="5" fill="' + col + '" stroke="var(--surface)" stroke-width="1.5"/>' +
+      '<text x="' + (w - rw + 8) + '" y="' + (y + 4) + '" class="mono">' + fmt(l.reports) + '</text></g>'; });
+  $("#dislayers").innerHTML = s + '</svg>';
+  const fr = DM.freewaySet || [0, 0], no = L.filter(l => !l.raises).map(l => l.feature);
+  $("#dislayers-txt").innerHTML =
+    '<div><h3>Freeways are not riskier per mile driven</h3><p>Companies file miles but not miles by road type, so the freeway rate comes from comparing each company\'s months. Per mile driven, freeway-type roads come out at <b>' + DM.freewayRatio.toFixed(2) + '×</b> surface streets (calibrated 90% range ' + fr[0].toFixed(2) + '–' + fr[1].toFixed(2) + '); ratios of 2 or more are ruled out. ' +
+    'Divided by road length instead of miles driven, the same reports would give ' + DM.freewayRoadLength.toFixed(1) + '×: the artefact behind this map\'s earlier versions.</p></div>' +
+    '<div><h3>Each layer marks where its situation happens</h3><p><b>' + DM.policeUp + ' of ' + DM.policeLayers + '</b> layers raise the share of their own kind of crash among ' + fmt(DM.policeCrashes) + ' police-reported crashes. ' +
+    (no.length ? cap(listAnd(no)) + ' do not; they stay in the map, marked ✗ in each tract card. ' : '') + 'No layer is a validated AV risk on its own: the located AV crash record is too thin to test them one by one.</p></div>' +
+    '<div><h3>Stable across years and companies</h3><p>Maps built from 2019–22 and from 2023–24 reports rank tracts alike (ρ ' + DM.periodRho.toFixed(2) + '), and leaving out any one large filer keeps ρ at ' + (Math.floor(DM.locoMin * 100) / 100).toFixed(2) + ' or more. ' +
+    'The riskiest tenth of 500 m cells holds ' + pct(DM.cellTopCrashes) + ' of DMV-reported AV crashes on ' + pct(DM.cellTopKm) + ' of the road km.</p></div>';
+}
+
+/* ---------------- guided findings ---------------- */
+function findings(){
+  const cards = [];
+  if (DIS.some(Boolean)){
+    const tc = {}; DIS.forEach(d => { if (d && d[3]) tc[d[3]] = (tc[d[3]] || 0) + 1; });
+    const top = Object.entries(tc).sort((a, b) => b[1] - a[1]).slice(0, 2).map(e => e[0]);
+    cards.push({ h:"Takeover risk per mile, checked against crashes",
+      p:'Built only from ' + fmt(DM.reports) + ' DMV disengagement reports and road features, with no crash data, the map ranks where DMV-reported AV crashes happened at <b>ρ ' + DM.rhoCrashPerKm.toFixed(2) + '</b> per km of road within county, as well as crossing density does. Its largest layers on this map: ' + listAnd(top) + '.',});
+    if (DM.freewaySet) cards.push({ h:"Freeways: not riskier per mile driven",
+      p:'Per mile driven, freeway-type roads run <b>' + DM.freewayRatio.toFixed(2) + '×</b> surface streets (calibrated 90% range ' + DM.freewaySet[0].toFixed(2) + '–' + DM.freewaySet[1].toFixed(2) + '). Divided by road length instead, the same reports would say ' + DM.freewayRoadLength.toFixed(1) + '×. ' + DM.policeUp + ' of ' + DM.policeLayers + ' specialised layers pass a police-crash check.',});
+  }
+  cards.push({ h:"Crash risk follows marked crossings",
+    p:'Ranking tracts by marked crossings per square mile alone matches the crash-risk ranking at <b>ρ ' + RHO_X.toFixed(2) + '</b>. Crossings stand in for foot traffic and busy streets; they are not a cause.',});
+  cards.push({ h:"Most collisions: the AV was hit",
+    p:'Local LLMs read 1,409 DMV and NHTSA crash reports: another road user moved into the AV in <b>77–93%</b> of autonomous-mode crashes. The map ranks those crashes (ρ 0.37 within county), not the 26 the AV started (0.14). It measures exposure to conflict.',});
+  const fl = T.map((t, i) => i).filter(i => T[i][10] === 2);
+  if (fl.length){
+    const off = {}; fl.forEach(i => (ANAL[i] ? ANAL[i][0] : []).forEach(r => { if (r < 0){ const c = OFFC[(-r - 1) >> 1]; if (!FILED.has(c)) off[c] = (off[c] || 0) + 1; } }));
+    const topC = Object.entries(off).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
+    cards.push({ h:"Authorised, nothing like it listed",
+      p:'<b>' + fmt(fl.length) + '</b> tracts (' + (fl.reduce((a, i) => a + T[i][3], 0) / 1e6).toFixed(1) + 'M residents) are authorised for driverless service, but places like them have barely been listed. ' +
+        (topC.length ? 'Many of their look-alikes are in ' + listAnd(topC) + ', where no tract is in a filing.' : ''),});
+  }
+  const above = T.map((t, i) => i).filter(i => OBS[i] && OBS[i][3] > 1), below = T.map((t, i) => i).filter(i => OBS[i] && OBS[i][4] < 1);
+  if (OBS.some(Boolean)){
+    const P = EX.summary.persistence, rel = P["above expected in 2025"].ratio / P["neither"].ratio;
+    cards.push({ h:"Where collisions ran above the model",
+      p:'<b>' + above.length + '</b> listed tracts reported more collisions than the model expects and <b>' + below.length + '</b> fewer. Tracts above expected in 2025 stayed about <b>' + rel.toFixed(1) + '×</b> the rest in 2026, so the excess partly persists.',});
+  }
+  // the Los Angeles trip-equity finding (also in the map's county card)
+  const la = D.counties.indexOf("Los Angeles");
+  if (la >= 0) cards.push({ h:"Who gets the trips in Los Angeles",
+    p:'Among tracts Waymo listed in LA, each +10 points of Hispanic share cut the odds of any trip to about <b>0.55×</b> (Black share: about 0.65×) in 2024, after density, income and car ownership.',});
+  $("#findings").innerHTML = cards.map(c => '<div class="fcard"><h3>' + c.h + '</h3><p>' + c.p + '</p></div>').join("");
+}
+
+/* ---------------- risk chart ---------------- */
+function riskChart(){
+  const R = D.risk.filter(d => d.model_MPI && d.events_2024 > 0).sort((a, b) => b.model_MPI - a.model_MPI);
+  const w = 720, lw = 150, rw = 96, rowH = 28, top = 26, h = top + R.length * rowH + 30;
+  const lo = 5, hi = 1e6, x = v => lw + (Math.log10(Math.max(lo, Math.min(hi, v))) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * (w - lw - rw);
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Expected miles per disengagement by company, log scale">';
+  [10, 100, 1e3, 1e4, 1e5, 1e6].forEach(v => { s += '<line x1="' + x(v) + '" x2="' + x(v) + '" y1="' + (top - 8) + '" y2="' + (h - 24) + '" stroke="var(--line)"/>' +
+    '<text x="' + x(v) + '" y="' + (h - 8) + '" text-anchor="middle" class="mono">' + (v >= 1e6 ? "1M" : v >= 1e3 ? v / 1e3 + "k" : v) + '</text>'; });
+  s += '<text x="' + (w - rw + 8) + '" y="' + (top - 10) + '" class="mono">2024 miles</text>';
+  R.forEach((d, i) => { const y = top + i * rowH + rowH / 2;
+    const tipTxt = '<b>' + esc(d.company) + '</b><br>Model: ' + fmt(d.model_MPI) + ' miles per disengagement (90% range ' + fmt(d.MPI_lo90) + '–' + fmt(d.MPI_hi90) + ')' +
+      (d.raw_MPI_2024 ? '<br>2024 filed rate: ' + fmt(d.raw_MPI_2024) : '') + '<br>2024 miles: ' + fmt(d.miles_2024);
+    s += '<g data-tip="' + esc(tipTxt) + '"><rect class="hov" x="0" y="' + (y - rowH / 2) + '" width="' + w + '" height="' + rowH + '" fill="transparent"/>' +
+      '<text x="0" y="' + (y + 4) + '" class="lab">' + esc(d.company) + '</text>' +
+      '<line x1="' + x(d.MPI_lo90) + '" x2="' + x(d.MPI_hi90) + '" y1="' + y + '" y2="' + y + '" stroke="var(--r1)" stroke-width="6" stroke-linecap="round"/>' +
+      (d.raw_MPI_2024 ? '<circle cx="' + x(d.raw_MPI_2024) + '" cy="' + y + '" r="5" fill="var(--surface)" stroke="var(--ink2)" stroke-width="2"/>' : '') +
+      '<circle cx="' + x(d.model_MPI) + '" cy="' + y + '" r="5.5" fill="var(--accent)"/>' +
+      '<text x="' + (w - rw + 8) + '" y="' + (y + 4) + '" class="mono">' + fmt(d.miles_2024) + '</text>' +
+      (d.MPI_hi90 >= 1e6 ? '<text x="' + (x(1e6) + 6) + '" y="' + (y + 4) + '" class="mono">→</text>' : '') + '</g>'; });
+  s += '</svg>';
+  $("#risk").innerHTML = s;
+}
+
+/* ---------------- series chart ---------------- */
+function seriesChart(){
+  const S = D.series, w = 560, h = 260, l = 44, r = 12, t = 14, b = 30, n = S.length;
+  const ymax = 2000, x = i => l + i / (n - 1) * (w - l - r), y = v => t + (1 - v / ymax) * (h - t - b);
+  const path = k => { let d = "", prev = null; S.forEach((p, i) => { const v = p[k]; if (v == null){ prev = null; return; }
+    d += (prev == null ? "M" + x(i) + " " + y(v) : "H" + x(i) + "V" + y(v)); prev = v; }); return d; };
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Census tracts listed in filings per month, 2022 to 2026">';
+  [0, 500, 1000, 1500, 2000].forEach(v => s += '<line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/>' +
+    '<text x="' + (l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" class="mono">' + fmt(v) + '</text>');
+  S.forEach((p, i) => { if (p.m.endsWith("-01")) s += '<text x="' + x(i) + '" y="' + (h - 8) + '" text-anchor="middle" class="mono">' + p.m.slice(0, 4) + '</text>'; });
+  s += '<path d="' + path("listed") + '" fill="none" stroke="var(--accent)" stroke-width="2.5"/>' +
+       '<path d="' + path("trips") + '" fill="none" stroke="var(--gap)" stroke-width="2"/>';
+  const L = S.at(-1); s += '<circle cx="' + x(n - 1) + '" cy="' + y(L.listed) + '" r="4" fill="var(--accent)"/>' +
+    '<text x="' + (x(n - 1) - 6) + '" y="' + (y(L.listed) - 10) + '" text-anchor="end" class="lab">' + fmt(L.listed) + '</text>';
+  const iv = S.findIndex(p => p.m === "2025-01");
+  if (iv > 0) s += '<line x1="' + x(iv) + '" x2="' + x(iv) + '" y1="' + t + '" y2="' + y(0) + '" stroke="var(--line)" stroke-dasharray="3 3"/>' +
+    '<text x="' + (x(iv) + 5) + '" y="' + (y(0) - 8) + '" class="mono">trip counts redacted</text>';
+  // hover columns: one per month
+  const cw = (w - l - r) / Math.max(1, n - 1);
+  S.forEach((p, i) => s += '<rect data-tip="<b>' + p.m + '</b><br>' + fmt(p.listed) + ' tracts listed' + (p.trips != null ? '<br>' + fmt(p.trips) + ' with at least one trip' : '') + '" x="' + (x(i) - cw / 2) + '" y="' + t + '" width="' + cw + '" height="' + (h - t - b) + '" fill="transparent"/>');
+  s += '</svg>';
+  $("#series").innerHTML = s;
+}
+
+/* ---------------- boot ---------------- */
+if (FUT) $("#m-fut").textContent = "about " + futWhen();
+riskChart(); seriesChart(); driversChart(); disLayersChart(); findings();
+</script>
