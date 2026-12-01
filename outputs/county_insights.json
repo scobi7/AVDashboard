@@ -1,0 +1,125 @@
+{
+ "reference_index": 1.0,
+ "counties": {
+  "San Francisco": {
+   "tracts": 244,
+   "listed": 241,
+   "actions": {
+    "review": 14,
+    "evidence_first": 0,
+    "ask_lookalikes": 0,
+    "monitor": 129,
+    "low_unproven": 0,
+    "candidate": 0,
+    "no_call": 1,
+    "routine": 93,
+    "outside": 0,
+    "no_score": 7
+   },
+   "residents": {
+    "review": 41882,
+    "evidence_first": 0,
+    "ask_lookalikes": 0,
+    "monitor": 429671,
+    "low_unproven": 0,
+    "candidate": 0,
+    "no_call": 2829,
+    "routine": 354671,
+    "outside": 0,
+    "no_score": 7268
+   },
+   "above_unlisted": 0,
+   "above_unlisted_residents": 0,
+   "listed_with_record": 236,
+   "top_family": "Crossings and signals",
+   "top_family_tracts": 134,
+   "clearly_above": 141
+  },
+  "Los Angeles": {
+   "tracts": 2498,
+   "listed": 997,
+   "actions": {
+    "review": 15,
+    "evidence_first": 22,
+    "ask_lookalikes": 157,
+    "monitor": 381,
+    "low_unproven": 748,
+    "candidate": 392,
+    "no_call": 150,
+    "routine": 588,
+    "outside": 0,
+    "no_score": 45
+   },
+   "residents": {
+    "review": 54829,
+    "evidence_first": 96560,
+    "ask_lookalikes": 702368,
+    "monitor": 1352687,
+    "low_unproven": 3146001,
+    "candidate": 1592040,
+    "no_call": 635852,
+    "routine": 2222455,
+    "outside": 0,
+    "no_score": 45614
+   },
+   "above_unlisted": 179,
+   "above_unlisted_residents": 798928,
+   "listed_with_record": 984,
+   "top_family": "Crossings and signals",
+   "top_family_tracts": 390,
+   "clearly_above": 575
+  }
+ },
+ "rules": [
+  {
+   "key": "review",
+   "group": "act",
+   "label": "Review with the operator"
+  },
+  {
+   "key": "evidence_first",
+   "group": "act",
+   "label": "Ask for evidence before service grows here"
+  },
+  {
+   "key": "ask_lookalikes",
+   "group": "act",
+   "label": "Ask for the record in its look-alikes"
+  },
+  {
+   "key": "monitor",
+   "group": "watch",
+   "label": "Monitor"
+  },
+  {
+   "key": "low_unproven",
+   "group": "watch",
+   "label": "Lower score, no record for places like it"
+  },
+  {
+   "key": "candidate",
+   "group": "opportunity",
+   "label": "Lower-challenge candidate"
+  },
+  {
+   "key": "no_call",
+   "group": "none",
+   "label": "No call yet"
+  },
+  {
+   "key": "routine",
+   "group": "none",
+   "label": "Routine review"
+  },
+  {
+   "key": "outside",
+   "group": "none",
+   "label": "Outside the authorisation"
+  },
+  {
+   "key": "no_score",
+   "group": "none",
+   "label": "No score"
+  }
+ ]
+}

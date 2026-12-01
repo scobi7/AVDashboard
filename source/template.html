@@ -208,6 +208,29 @@ table.dlay .no{color:var(--muted)}
 .tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--bg);color:var(--ink2);border:1px solid var(--line)}
 .tag.up{color:var(--gap);border-color:var(--gap)}
 .tag.dn{color:var(--accent);border-color:var(--accent)}
+/* decision support (24 Nov): the three-step workflow, the county's key facts, and each tract's "What to do here" */
+.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.flow button{font:inherit;width:100%;height:100%;display:flex;gap:7px;align-items:flex-start;text-align:left;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;font-size:12.5px;font-weight:700;line-height:1.25}
+.flow button b{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);font-size:11px;font-family:var(--mono)}
+.flow button small{display:block;font-weight:400;color:var(--ink2);font-size:11px;margin-top:2px}
+.flow button[aria-current="step"]{border-color:var(--accent);background:var(--accent-soft)}
+.flow button[aria-current="step"] b{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.flow button:focus-visible,.kfacts .ibtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.todo{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--other);border-radius:10px;background:var(--bg)}
+.todo.g0{border-left-color:var(--gap)}
+.todo.g1{border-left-color:var(--watch)}
+.todo.g2{border-left-color:var(--accent)}
+.todo .act{font-size:15px;font-weight:700;line-height:1.3}
+.todo p{font-size:13px;line-height:1.5}
+.todo .because{color:var(--ink2);font-size:12.5px}
+.todo .because b{color:var(--ink)}
+.todo .hint{font-size:12px;color:var(--ink2)}
+.kfacts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.kfacts li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px;line-height:1.45;color:var(--ink2)}
+.kfacts li b{color:var(--ink)}
+.kfacts li i{flex:none;width:8px;height:8px;border-radius:50%;align-self:flex-start;margin-top:6px}
+.kfacts li span{flex:1;min-width:0}
+.kfacts .ibtn{flex:none}
 
 .two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px}
 .card{padding:18px 20px;display:grid;gap:10px;align-content:start;min-width:0}
@@ -368,6 +391,7 @@ footer a{color:var(--ink2)}
           <button id="q-stat" data-layer="stat" aria-pressed="true">Validation status</button>
           <button id="q-dis" data-layer="dis" aria-pressed="false">Disengagement risk</button>
           <button id="q-risk" data-layer="risk" aria-pressed="false">Crash risk</button>
+          <button id="q-act" data-layer="act" aria-pressed="false">Next step</button>
         </div>
         <span class="spacer"></span>
         <form id="find" class="find" role="search">
@@ -406,6 +430,11 @@ footer a{color:var(--ink2)}
       <div class="profile" id="profile" hidden></div>
     </div>
     <aside class="side" id="side">
+      <ol class="flow" id="flow" aria-label="How to use this map, in three steps">
+        <li><button type="button" data-step="1"><b>1</b><span>Pick a county<small>Read its key facts</small></span></button></li>
+        <li><button type="button" data-step="2"><b>2</b><span>Find places to look at<small>Shown on the map</small></span></button></li>
+        <li><button type="button" data-step="3"><b>3</b><span>Decide<small>What to do here, and why</small></span></button></li>
+      </ol>
       <div id="tbody" aria-live="polite"></div>
       <div style="display:grid;gap:6px" id="countypick">
         <label class="eyebrow" for="county">County</label>
@@ -589,13 +618,78 @@ function summaryText(i){
   else s += "No factor moves it far from a typical listed tract.";
   // what the 90% range supports (notebook 25): a tract is called above or below typical only when its whole range is
   if (D.assurance && t[15] != null && t[16] != null){
-    const ref = D.assurance.ref;
-    s += t[15] > ref ? " Its whole 90% range is above the typical tract in a filing: <b>clearly above typical</b>."
-       : t[16] < ref ? " Its whole 90% range is below the typical tract in a filing: <b>clearly below typical</b>."
-       : " Its 90% range includes the typical tract in a filing: <b>not distinguishable from typical</b>.";
+    // the label the decision rules saw (unrounded range); the page's rounded bounds only as a fallback
+    const ref = D.assurance.ref, rg = ACT[i] && ACT[i][1] != null ? ACT[i][1] : t[15] > ref ? 0 : t[16] < ref ? 1 : 2;
+    s += [" Its whole 90% range is above the typical tract in a filing: <b>clearly above typical</b>.",
+          " Its whole 90% range is below the typical tract in a filing: <b>clearly below typical</b>.",
+          " Its 90% range includes the typical tract in a filing: <b>not distinguishable from typical</b>."][rg];
   }
   if (!t[14]) s += " <b>It lies outside the conditions driven so far, so the score is an extrapolation.</b>";
   return s;
+}
+
+/* ---------------- decision support (avgap_decide.py, 24 Nov) ---------------- */
+// Each tract's suggested next step is the first matching rule over four things this page shows: listed or not, its
+// crash-risk 90% range against the typical listed tract, its collision record against the model, and whether places
+// like it are listed. ACT[i] = [rule, range (0 above, 1 below, 2 not distinguishable), record (0 above expected,
+// 1 in line, 2 below), similar places listed]; the rules and their wording come from avgap_decide.ACTIONS.
+const ACT = D.act || T.map(() => null), DEC = D.decide || { rules:[], counties:{} }, DR = DEC.rules;
+const AGROUPS = ["act", "watch", "opportunity", "none"];
+const AGROUP_NAME = ["Ask the operator", "Keep watching", "Next-area candidate", "No call"];
+const AGROUP_VAR = ["--gap", "--watch", "--accent", "--other"];
+const actOf = i => ACT[i] ? DR[ACT[i][0]] : null;
+const actKey = i => ACT[i] ? DR[ACT[i][0]].key : null;
+const agroupOf = i => { const a = actOf(i); return a ? AGROUPS.indexOf(a.group) : 3; };
+const RANGE_TXT = ["clearly above typical", "clearly below typical", "not distinguishable from typical"];
+const RECORD_TXT = ["above expected", "in line with the model", "below expected"];
+function todoBlock(i){
+  const a = actOf(i); if (!a) return "";
+  const [, rg, rc, like] = ACT[i], t = T[i], g = AGROUPS.indexOf(a.group);
+  const tag = (k, v, cls) => '<span class="tag' + (cls ? " " + cls : "") + '">' + k + ': ' + v + '</span>';
+  const inputs = [tag("Listed", t[8] ? "yes" : "no"),
+    rg == null ? "" : tag("90% range", RANGE_TXT[rg], rg === 0 ? "up" : rg === 1 ? "dn" : ""),
+    t[8] ? tag("Record 2025–26", rc == null ? "none" : RECORD_TXT[rc], rc === 0 ? "up" : rc === 2 ? "dn" : "")
+         : rg == null ? "" : tag("Places like it", like ? "listed" : "none listed")].join("");
+  return '<div class="todo g' + g + '"><div class="eyebrow">What to do here</div><div class="act">' + esc(a.label) + '</div>' +
+    '<p>' + esc(a.todo) + '</p><p class="because"><b>Why:</b> ' + esc(a.why) + '</p><div class="chips">' + inputs + '</div>' +
+    (t[20] != null && !t[14] ? '<p class="hint">The crash score here is an extrapolation beyond the places driven so far, so weigh the record over the score.</p>' : '') + '</div>';
+}
+// the county's key facts: each line counts tracts under one rule and can show them on the map
+let FACTS = [];
+const resTxt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1000) + "k" : fmt(n);
+function countyFacts(ci){
+  if (!DR.length) return "";
+  const c = D.counties[ci], idx = [];
+  T.forEach((t, i) => { if (t[2] === ci) idx.push(i); });
+  const by = (...ks) => idx.filter(i => ks.includes(actKey(i)));
+  const res = a => a.reduce((s, i) => s + T[i][3], 0);
+  FACTS = [];
+  const li = (g, html, list, name) => { let b = "";
+    if (list && list.length){ FACTS.push([name + " · " + c, list]); b = '<button type="button" class="ibtn" data-fact="' + (FACTS.length - 1) + '">Show ' + fmt(list.length) + '</button>'; }
+    return '<li><i style="background:var(' + AGROUP_VAR[g] + ')"></i><span>' + html + '</span>' + b + '</li>'; };
+  const above = by("evidence_first", "ask_lookalikes"), ef = by("evidence_first").length;
+  let h = above.length
+    ? li(0, '<b>' + fmt(above.length) + ' tracts</b> rank clearly above the typical listed tract and are in no filing (' + resTxt(res(above)) + ' residents).' + (ef ? ' ' + fmt(ef) + ' have nothing like them listed.' : ''), above, "Clearly above typical, in no filing")
+    : li(3, 'No tract outside the filings ranks clearly above the typical listed tract.');
+  const rv = by("review");
+  if (rv.length) h += li(0, '<b>' + fmt(rv.length) + ' listed tract' + (rv.length === 1 ? '' : 's') + '</b> filed more collisions in 2025–26 than the model expects.', rv, "More collisions than expected");
+  const mo = by("monitor");
+  if (mo.length) h += li(1, '<b>' + fmt(mo.length) + ' listed tracts</b> rank clearly above typical, with a record so far in line with the model.', mo, "Listed, clearly above typical");
+  const ca = by("candidate");
+  if (ca.length) h += li(2, '<b>' + fmt(ca.length) + ' lower-challenge candidates</b> for the next service area: clearly below typical, with similar places listed.', ca, "Next-area candidates");
+  const tf = DEC.counties[c];
+  if (tf && tf.topFamily) h += li(3, 'Most common top factor in its clearly-above tracts: <b>' + esc(tf.topFamily.toLowerCase()) + '</b> (' + fmt(tf.topFamilyTracts) + ' of ' + fmt(tf.clearlyAbove) + ').');
+  return '<div class="sec"><h4>Key facts</h4><ul class="kfacts">' + h + '</ul></div>';
+}
+function flowAt(n){ document.querySelectorAll("#flow button").forEach(b => +b.dataset.step === n ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")); }
+const topRanked = pool => pool.filter(i => T[i][20] != null).sort((a, b) => T[b][20] - T[a][20] || T[b][3] - T[a][3])[0];
+// step 2: highlight a set of tracts on the "Next step" layer, frame them, and open the highest-ranked one (step 3)
+async function showGroup(name, idx){
+  if (TRIP.on) await setTripMode(false);
+  if (layer !== "act") setLayer("act");
+  clearHi(); setHi(name, idx); fitTo(idx);
+  const top = topRanked(idx);
+  if (top != null) selectTract(top, false); else draw();
 }
 
 /* ---------------- headline figures (the captions are on the findings page) ---------------- */
@@ -634,6 +728,9 @@ const LAYERS = {
   stat:  { group:"Evidence", name:"Validation status", type:"cat",
            desc:"<b>Validation status:</b> Covered tracts are in a deployment filing (authorised service area, not a test). The other authorised tracts are not listed: for some, similar places have been listed; for others, nothing like them has.",
            data:"Data: authorisation, CPUC decision of 14 Aug 2026 · " + FILING + " · analogues from census and OpenStreetMap features" },
+  act:   { group:"Decision", name:"Suggested next step", type:"cat",
+           desc:"<b>Suggested next step:</b> one plain rule per tract, from what this map already shows: whether the tract is listed, whether its crash-risk 90% range sits clearly above or below the typical listed tract, and its collision record against the model. Click a tract for the rule and the evidence behind it. Grey means no call from this evidence, not safe.",
+           data:"Rules: avgap_decide.py · 90% ranges (notebook 25) · collisions vs expected (notebook 13) · " + FILING },
   cov:   { group:"Evidence", name:"Filings", type:"cat",
            desc:"<b>Filings:</b> whether a tract is listed in a CPUC deployment filing, and whether its county was authorised on 14 Aug 2026.",
            data:"Data: authorisation, CPUC decision of 14 Aug 2026 · " + FILING },
@@ -733,11 +830,29 @@ function renderCounty(i){
   let chips = '<div class="chips">' + (auth ? '<span class="chip auth">Authorised 14 Aug 2026</span>' : '<span class="chip none">Not in the Aug 2026 authorisation</span>') +
     (sv.length ? '<span class="chip served">In deployment filings</span>' : '') + '</div>';
   let h = '<h2>' + esc(c) + ' County</h2>' + chips +
-    '<p class="hint">' + fmt(sv.length) + ' of ' + fmt(rows.length) + ' tracts are listed in a filing.</p>';
+    '<p class="hint">' + fmt(sv.length) + ' of ' + fmt(rows.length) + ' tracts are listed in a filing.</p>' + countyFacts(+i);
   $("#cbody").innerHTML = h;
   sel.value = i; draw();
 }
-sel.addEventListener("change", () => renderCounty(sel.value));
+sel.addEventListener("change", () => { renderCounty(sel.value); flowAt(1); });
+$("#cbody").addEventListener("click", e => { const b = e.target.closest("[data-fact]"); if (b && FACTS[+b.dataset.fact]){ flowAt(2); showGroup(...FACTS[+b.dataset.fact]); } });
+// the three steps: 1 the county and its key facts, 2 the tracts that call for a step on the map, 3 the tract card
+$("#flow").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-step]"); if (!b) return;
+  const n = +b.dataset.step, ci = +sel.value;
+  if (TRIP.on) await setTripMode(false);
+  const inCounty = g => T.map((t, j) => j).filter(j => T[j][2] === ci && agroupOf(j) === g);
+  if (n === 1){ flowAt(1); $("#countypick").scrollIntoView({ behavior:"smooth", block:"start" }); sel.focus({ preventScroll:true }); return; }
+  if (n === 2){
+    const g = inCounty(0).length ? 0 : 1, idx = inCounty(g);
+    setLayer("act"); clearHi(); flowAt(2);
+    if (idx.length){ setHi(AGROUP_NAME[g] + " · " + D.counties[ci], idx); fitTo(idx); }
+    draw(); return;
+  }
+  const pool = hiSet && hiSet.size ? [...hiSet] : inCounty(0);
+  if (pick < 0 || (hiSet && hiSet.size && !hiSet.has(pick))){ const top = topRanked(pool); if (top != null) selectTract(top, !hiSet); }
+  flowAt(3); const td = document.querySelector("#tbody .todo"); if (td) td.scrollIntoView({ behavior:"smooth", block:"nearest" });
+});
 
 /* ---------------- map ---------------- */
 const cv = $("#map"), box = $("#mapbox"), tip = $("#tip");
@@ -771,6 +886,7 @@ function rampColor(v, stops){ if (v == null) return null; let i = 0; while (i < 
 const CAT = {
   stat:  { cls:i => visClass(T[i]), order:[3, 4, 5, 0, 1, 2], col:["--accent", "--watch", "--gap", "--other", "--watch-soft", "--gap-soft"], alpha:[1, 1, 1, 1, 1, 1] },
   cov:   { cls:i => T[i][8] ? 2 : (isAuth(T[i]) ? 1 : 0), order:[0, 1, 2], col:["--other", "--gap", "--accent"], alpha:[.75, 1, 1] },
+  act:   { cls:i => agroupOf(i), order:[3, 2, 1, 0], col:AGROUP_VAR, alpha:[1, 1, 1, .7] },
 };
 function styleOf(i){
   const L = LAYERS[layer];
@@ -979,6 +1095,12 @@ function legend(){
       const K = [[2, "In a deployment filing"], [1, "Authorised Aug 2026, no filing"], [0, "Not authorised"]];
       key.innerHTML = '<span class="title">Coverage</span>' + K.map(([c, s]) => '<span class="key"><i style="background:var(' + CAT.cov.col[c] + ')"></i>' + s + '</span>').join("");
       el.innerHTML = K.map(([c, s]) => '<span class="key"><i style="background:var(' + CAT.cov.col[c] + ')"></i>' + s + '</span>').join("") + '<span class="spacer"></span><span>One tract per dot or shape · drag, scroll, click</span>';
+    } else if (layer === "act"){
+      const n = [0, 0, 0, 0]; T.forEach((t, i) => n[agroupOf(i)]++);
+      const DESC = ["Review collisions above expected, or ask for evidence before service grows", "Listed and clearly above typical, or a low score with no record behind it", "Clearly below typical, similar places listed", "Routine review, no call yet, or no score"];
+      key.innerHTML = '<span class="title">Suggested next step</span>' + [0, 1, 2, 3].map(g => '<span class="key" style="display:block;margin-top:7px"><span style="display:flex;gap:6px;align-items:center"><i style="background:var(' + AGROUP_VAR[g] + ')"></i><b style="color:var(--ink)">' + AGROUP_NAME[g] + '</b><span style="margin-left:auto;font-family:var(--mono);font-size:11px">' + fmt(n[g]) + '</span></span>' +
+        '<span style="display:block;font-size:11px;margin-left:16px">' + DESC[g] + '</span></span>').join("");
+      el.innerHTML = [0, 1, 2, 3].map(g => '<span class="key"><i style="background:var(' + AGROUP_VAR[g] + ')"></i>' + AGROUP_NAME[g] + '</span>').join("") + '<span class="spacer"></span><span>Click a tract for what to do and why</span>';
     }
   } else {
     const [, nums] = rampKey(L);
@@ -1084,12 +1206,16 @@ function showPlace(name, idx){
   const med = v.length ? (v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null;
   const none = (n[2] || 0) + (n[5] || 0), noneRes = (pop[2] || 0) + (pop[5] || 0);
   const rows = [0, 1, 2, 4, 5].filter(c => n[c]).map(c => '<div class="prow"><i style="background:var(' + CAT.stat.col[c] + ')"></i><span>' + STATUS[c] + '</span><em>' + fmt(n[c]) + ' · ' + fmt(pop[c]) + '</em></div>').join("");
+  // the suggested next steps in this place (left out when every tract shares one, as in a key-facts selection)
+  const g = [0, 0, 0, 0]; idx.forEach(i => g[agroupOf(i)]++);
+  const gs = [0, 1, 2, 3].filter(k => g[k]);
+  const next = DR.length && gs.length > 1 ? '<h5>Suggested next step</h5>' + gs.map(k => '<div class="prow"><i style="background:var(' + AGROUP_VAR[k] + ')"></i><span>' + AGROUP_NAME[k] + '</span><em>' + fmt(g[k]) + '</em></div>').join("") : "";
   $("#placecard").innerHTML = '<button type="button" class="x" id="placex" aria-label="Clear highlight">×</button><b class="nm">' + esc(name) + '</b>' +
     '<div>' + fmt(idx.length) + ' tracts · ' + fmt(res) + ' residents</div>' +
     '<h5>Anything like it listed?</h5><div class="head">' + fmt(none) + ' of ' + fmt(idx.length) + ' tracts (' + Math.round(none / idx.length * 100) + '%), ' + fmt(noneRes) + ' residents: nothing like them in any deployment filing</div>' +
     rows + '<div style="font-size:11px">tracts · residents</div>' +
     (med == null ? "" : '<h5>Disengagement risk per mile</h5><div class="head">Median ' + med.toFixed(2) + '× an average California road mile</div>' +
-      '<div>Range ' + v[0].toFixed(2) + '× to ' + v[v.length - 1].toFixed(2) + '×; ' + fmt(v.filter(x => x > 1).length) + ' of ' + fmt(v.length) + ' tracts above average</div>');
+      '<div>Range ' + v[0].toFixed(2) + '× to ' + v[v.length - 1].toFixed(2) + '×; ' + fmt(v.filter(x => x > 1).length) + ' of ' + fmt(v.length) + ' tracts above average</div>') + next;
   $("#placecard").hidden = false;
 }
 $("#placecard").addEventListener("click", e => { if (e.target.id === "placex"){ clearHi(); draw(); } });
@@ -1134,6 +1260,7 @@ function hover(x, y){
     (tf && !noRecord ? row(tf.v > 0 ? "Mainly raised by" : "Mainly lowered by", phrase(tf) + " " + xf(tf.v)) : "") +
     (L.type === "ramp" && !layer.startsWith("risk") && layer !== "obs" && layer !== "dis" ? row(esc(L.name), L.val(i) == null ? "–" : L.f(L.val(i))) : "") +
     (o ? row("Collisions 2025–26", o[0]) : "") +
+    (actOf(i) ? row("Next step", esc(actOf(i).label)) : "") +
     row("Residents", fmt(t[3]));
   tip.hidden = false;
   placeTip(x, y);
@@ -1489,7 +1616,7 @@ async function setTripMode(on){
   TRIP.on = on; if (on){ clearHi(); hoverI = -1; }
   $("#m-trip").setAttribute("aria-pressed", on); $("#m-tracts").setAttribute("aria-pressed", !on);
   document.querySelector(".filterbar").hidden = on;
-  ["#tbody", "#countypick", "#cbody"].forEach(s => $(s).hidden = on);
+  ["#flow", "#tbody", "#countypick", "#cbody"].forEach(s => $(s).hidden = on);
   $("#tripbody").hidden = !on; $("#profile").hidden = !on; $("#mapsec").classList.toggle("tripmode", on);
   tip.hidden = true;
   if (on){ places(); renderTrip(); legend(); if (!TRIP.G){ $("#layerdesc").innerHTML = "Loading the road network…"; await tripGraph(); } }
@@ -1810,7 +1937,7 @@ function renderTract(){
     '<div class="tc-actions"><button type="button" class="ibtn" id="pinbtn" aria-pressed="' + (pin === i) + '">' + (pin === i ? "Pinned" : "Pin to compare") + '</button>' +
     '<button type="button" class="ibtn" id="clearbtn" aria-label="Close this tract">×</button></div></div>' +
     (backTo >= 0 && backTo !== i ? '<div class="backbar"><button type="button" class="linkbtn" data-back="' + backTo + '">← Back to tract ' + T[backTo][9] + (T[backTo][17] ? ' · ' + esc(T[backTo][17]) : '') + '</button></div>' : '') +
-    '<div class="chips">' + statusTag(visClass(t)) + '</div>' +
+    '<div class="chips">' + statusTag(visClass(t)) + '</div>' + todoBlock(i) +
     (layer === "dis" ? disSection(i) : '');
   h += nearBlock(i);
   // the record behind the status (filings, collisions against the model, look-alikes): on every layer but the two models
@@ -1850,7 +1977,7 @@ $("#tbody").addEventListener("click", e => {
 function selectTract(i, fly, keepBack){
   const t = T[i]; if (pick !== i) showAnal = false; if (!keepBack) backTo = -1; pick = i;
   if (fly){ view = { lon:t[0], lat:t[1], z:Math.max(view.z, 14) }; }
-  renderTract(); markRow(); $("#side").scrollTop = 0;
+  renderTract(); markRow(); $("#side").scrollTop = 0; flowAt(3);
   if (t[2] >= 0) renderCounty(t[2]); else draw();
 }
 
@@ -1893,6 +2020,7 @@ const COLS = [
   { k:"obs", label:"Collisions 25–26", title:"Collisions reported to the CPUC 2025Q1–2026Q2 (see 'vs expected' for how that compares to the model)", v:i => OBS[i] ? OBS[i][0] : -1, td:i => OBS[i] ? OBS[i][0] : "–" },
   { k:"exc", label:"vs expected", title:"Collisions vs. the model's expectation, adjusted so one unlucky quarter can't look like a hot spot; arrow means consistently above or below", v:i => OBS[i] ? OBS[i][2] : -1, td:i => OBS[i] ? OBS[i][2].toFixed(2) + "×" + (OBS[i][3] > 1 ? " ▲" : OBS[i][4] < 1 ? " ▼" : "") : "–" },
   { k:"status", label:"Status", v:i => T[i][10], td:i => STATUS[T[i][10]] },
+  { k:"act", label:"Next step", title:"Suggested next step (the rules in avgap_decide.py); sorted with the steps that ask for something first. Click a row for the reasons.", v:i => ACT[i] ? ACT[i][0] : 99, td:i => actOf(i) ? esc(actOf(i).label) : "–" },
 ];
 let SORT = { k:DIS.some(Boolean) ? "dis" : "risk", dir:-1 }, tableRows = [];
 const SHOW = 200;
@@ -1916,7 +2044,7 @@ function renderTable(){
 }
 function markRow(){ document.querySelectorAll("#flags tbody tr").forEach(tr => tr.classList.toggle("sel", +tr.dataset.i === pick)); }
 $("#flaghead").addEventListener("click", e => { const th = e.target.closest("th"); if (!th) return;
-  SORT = { k:th.dataset.k, dir:SORT.k === th.dataset.k ? -SORT.dir : (["geoid", "place", "status"].includes(th.dataset.k) ? 1 : -1) }; renderTable(); });
+  SORT = { k:th.dataset.k, dir:SORT.k === th.dataset.k ? -SORT.dir : (["geoid", "place", "status", "act"].includes(th.dataset.k) ? 1 : -1) }; renderTable(); });
 const openRow = e => { const tr = e.target.closest("tr[data-i]"); if (!tr) return; selectTract(+tr.dataset.i, true); $("#mapsec").scrollIntoView({ behavior:"smooth", block:"start" }); };
 $("#flags tbody").addEventListener("click", openRow);
 $("#flags tbody").addEventListener("keydown", e => { if (e.key === "Enter") openRow(e); });
@@ -1925,11 +2053,11 @@ $("#flags tbody").addEventListener("keydown", e => { if (e.key === "Enter") open
 const EXPORT_COLS = ["geoid","county","city","residents","crash_risk_percentile","percentile_lo_90","percentile_hi_90","second_model_percentile","place_risk_ratio",
   "risk_extrapolated","status","analogue_coverage","median_income","main_factor","main_factor_multiplier","cpuc_collisions_2025_26","expected_2025_26",
   "observed_vs_expected","observed_vs_expected_lo_90","observed_vs_expected_hi_90",
-  "disengagement_risk_per_mile","disengagement_risk_lo_90","disengagement_risk_hi_90","disengagement_largest_term"];
+  "disengagement_risk_per_mile","disengagement_risk_lo_90","disengagement_risk_hi_90","disengagement_largest_term","suggested_next_step"];
 const exportRow = i => { const t = T[i], tf = topFactor(i), o = OBS[i] || [];
   return [t[9], D.counties[t[2]], t[17], t[3], t[20], t[21], t[22], t[23], t[11], t[14] ? 0 : 1, STATUS[t[10]], t[12], t[4],
     tf ? tf.name + ": " + phrase(tf) : null, tf ? +Math.exp(tf.v).toFixed(2) : null, o[0], o[1], o[2], o[3], o[4],
-    ...(DIS[i] ? DIS[i].slice(0, 4) : [null, null, null, null])]; };
+    ...(DIS[i] ? DIS[i].slice(0, 4) : [null, null, null, null]), actOf(i) ? actOf(i).label : null]; };
 let downloadsP = null;
 async function download(text, ext){
   const name = "crash_risk_tracts" + (FILT.county !== "" ? "_" + D.counties[+FILT.county].replace(/\W+/g, "_") : "") + ext;
