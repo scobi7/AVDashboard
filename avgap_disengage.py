@@ -866,7 +866,9 @@ def situation_sheet(per_label=10, seed=0, write=True):
                         "llm_models_agree": cons.loc[pick, "situation_agree"].to_numpy()})
     sheet = pd.DataFrame({"check_id": key.check_id, "description": it.loc[pick, "text"].to_numpy(),
                           "situation (one of: " + "; ".join(SITUATIONS) + ")": "", "annotator": "", "notes": ""})
-    if write:
+    # once annotators answer in their own copies (situation_check_A.csv / _B.csv), the sheet and key are never replaced
+    answered = any(os.path.exists(os.path.join(OUT, f"situation_check_{w}.csv")) for w in "AB")
+    if write and not (answered and os.path.exists(os.path.join(OUT, "situation_check_sheet.csv"))):
         sheet.to_csv(os.path.join(OUT, "situation_check_sheet.csv"), index=False, encoding="utf-8-sig")
         key.to_csv(os.path.join(OUT, "situation_check_key.csv"), index=False, encoding="utf-8-sig")
     return sheet, key
@@ -936,12 +938,7 @@ def fit_all(refresh=False, B=200, sim_reps=40):
     lo, hi = out["confidence_set"]["lo"], out["confidence_set"]["hi"]
     out["rho"] = out["median_unbiased"]["point"]
     out["log_rho_draws"] = np.random.default_rng(1).uniform(np.log(lo), np.log(hi), B)
-    _, tr, _ = terrain()
-    out["exposure"] = pd.DataFrame({
-        "freeway share of exposure": [length_share(tr)["freeway"], vmt_share()["freeway"], np.nan],
-        "freeway / surface rate per mile": [ratio_from_exposure(dis, length_share(tr)),
-                                            ratio_from_exposure(dis, vmt_share()), f["company-year"]["rho"]]},
-        index=["road length (OSM), revision 2", "vehicle-miles (FHWA VM-2 2023)", "filed miles, within company (revision 3)"])
+    out["exposure"] = exposure_table(dis, f["company-year"]["rho"])
     R = report_table(dis)
     out["report_table"] = R
     out["shares"] = {h: situation_shares(R, h) for h in ("stated", "imputed")}
@@ -951,6 +948,26 @@ def fit_all(refresh=False, B=200, sim_reps=40):
     out["reports_by_class"] = R.groupby("cls").size()
     pickle.dump(out, open(FIT_CACHE, "wb"))
     return out
+
+
+def exposure_table(dis, rho_filed):
+    """The freeway / surface ratio under road-length and vehicle-mile exposure, beside the filed-miles one. The only
+    part of fit_all that reads the OSM terrain, so a terrain rebuild refreshes it with refresh_exposure()."""
+    _, tr, _ = terrain()
+    return pd.DataFrame({
+        "freeway share of exposure": [length_share(tr)["freeway"], vmt_share()["freeway"], np.nan],
+        "freeway / surface rate per mile": [ratio_from_exposure(dis, length_share(tr)),
+                                            ratio_from_exposure(dis, vmt_share()), rho_filed]},
+        index=["road length (OSM), revision 2", "vehicle-miles (FHWA VM-2 2023)", "filed miles, within company (revision 3)"])
+
+
+def refresh_exposure():
+    """Recompute the cached fit's exposure table after terrain(refresh=True), without refitting the rest."""
+    import pickle
+    fit = pickle.load(open(FIT_CACHE, "rb"))
+    fit["exposure"] = exposure_table(A.load_disengagements(), fit["forms"]["company-year"]["rho"])
+    pickle.dump(fit, open(FIT_CACHE, "wb"))
+    return fit["exposure"]
 
 
 def _mid_shares(fit):
@@ -1121,6 +1138,27 @@ DRIVE = {"motorway": 0, "motorway_link": 0, "trunk": 0, "trunk_link": 0,
          "tertiary": 2, "tertiary_link": 2, "unclassified": 2,
          "residential": 3, "living_street": 3}
 POINT_KINDS = ["signal", "stop", "crossing", "rail"]   # highway=traffic_signals|stop|crossing, railway=level_crossing
+# OSM trunk roads (US and state highways that are not motorways) are freeway-type above, but many are at-grade
+# boulevards: in San Francisco, Van Ness Avenue, 19th Avenue and Lombard Street carry more signals per node than primary
+# arterials (found building the trip planner, 9 Nov 2026). trunk_at_grade() moves a trunk way to the arterial class when
+# it is not limited-access: it meets an ordinary street at a shared node (an at-grade junction), or carries a signal, stop
+# sign, marked crossing or rail level crossing. A trunk link moves only on the second test, since every ramp ends on a
+# street. motorroad=yes keeps a way freeway-type. The decision is saved (TRUNK_SURFACE) so the trip planner reads the same.
+TRUNK = {"trunk", "trunk_link"}
+TRUNK_SURFACE = os.path.join(DIS_DIR, "trunk_surface_ways.csv")
+# way kinds for trunk_at_grade: 0 motorway or motorroad trunk, 1 trunk, 2 trunk link, 3 any other drivable road
+KIND = {"motorway": 0, "motorway_link": 0, "trunk": 1, "trunk_link": 2}
+
+
+def trunk_at_grade(kind, ref_id, ref_way, at_grade_ids):
+    """Boolean per way: a trunk way (kind 1) or trunk link (kind 2) that is not limited-access (see TRUNK above)."""
+    kind, ref_id, ref_way = np.asarray(kind), np.asarray(ref_id), np.asarray(ref_way)
+    street_nodes = np.unique(ref_id[kind[ref_way] == 3])
+    controlled = np.isin(ref_id, at_grade_ids)
+    meets_street = np.isin(ref_id, street_nodes) & (kind[ref_way] == 1)
+    hit = np.zeros(len(kind), bool)
+    hit[ref_way[controlled | meets_street]] = True
+    return hit & np.isin(kind, [1, 2])
 POI_AMENITY = {"restaurant", "cafe", "fast_food", "bar", "pub", "bank", "pharmacy", "marketplace", "post_office",
                "ice_cream", "food_court", "clinic", "doctors", "dentist", "school", "college", "university",
                "kindergarten", "place_of_worship", "theatre", "cinema", "community_centre", "library"}
@@ -1197,6 +1235,7 @@ def _parse_ways():
     w_cls, w_link, w_bike, w_lanes, w_name = array("b"), array("b"), array("b"), array("b"), array("i")
     r_id, r_x, r_y, r_w, r_end = array("q"), array("d"), array("d"), array("i"), array("b")
     names = {}
+    w_kind, w_osm = array("b"), array("q")      # for trunk_at_grade
     fp = (osmium.FileProcessor(PBF)
           .with_locations()
           .with_filter(osmium.filter.KeyFilter("highway", "railway", "shop", "amenity")))
@@ -1218,8 +1257,7 @@ def _parse_ways():
         if not o.is_way():
             continue
         h = o.tags.get("highway")
-        c = DRIVE.get(h)
-        if c is None or o.tags.get("access") in ("private", "no") or o.tags.get("area") == "yes":
+        if DRIVE.get(h) is None or o.tags.get("access") in ("private", "no") or o.tags.get("area") == "yes":
             continue
         try:
             nodes = [(n.ref, n.lon, n.lat) for n in o.nodes]
@@ -1228,7 +1266,9 @@ def _parse_ways():
         if len(nodes) < 2:
             continue
         wi = len(w_cls)
-        w_cls.append(c)
+        w_cls.append(DRIVE[h])
+        w_kind.append(0 if o.tags.get("motorroad") == "yes" and h in TRUNK else KIND.get(h, 3))
+        w_osm.append(o.id)
         w_link.append(1 if h.endswith("_link") else 0)
         w_bike.append(1 if any(o.tags.get(k, "no") in ("lane", "track", "shared_lane")
                                for k in ("cycleway", "cycleway:both", "cycleway:right", "cycleway:left")) else 0)
@@ -1248,6 +1288,14 @@ def _parse_ways():
     refs = pd.DataFrame({"id": np.frombuffer(r_id, np.int64), "x": np.frombuffer(r_x), "y": np.frombuffer(r_y),
                          "way": np.frombuffer(r_w, np.int32), "end": np.frombuffer(r_end, np.int8)})
     tagged = {k: np.unique(np.frombuffer(a, np.int64)) for k, a in zip(POINT_KINDS, tag_ids)}
+    # trunk roads that are not limited-access become arterials; the decision is saved for avgap_route
+    surface = trunk_at_grade(np.frombuffer(w_kind, np.int8), refs.id.to_numpy(), refs.way.to_numpy(),
+                             np.concatenate(list(tagged.values())))
+    ways.loc[surface, "cls"] = 1
+    os.makedirs(DIS_DIR, exist_ok=True)
+    pd.DataFrame({"osm_way": np.frombuffer(w_osm, np.int64)[surface]}).to_csv(TRUNK_SURFACE, index=False)
+    print(f"{int(surface.sum()):,} of {int(np.isin(np.frombuffer(w_kind, np.int8), [1, 2]).sum()):,} trunk ways are at grade "
+          "(arterial class)", flush=True)
     codebook = pd.Series(list(names), index=list(names.values()))
     pois = pd.DataFrame({"x": np.frombuffer(poi_x), "y": np.frombuffer(poi_y)})
     return ways, refs, tagged, codebook, pois
