@@ -3,11 +3,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>AV Validation Gap Findings</title>
-<script>/* the map's theme: medium by default, dark when the system asks for it; ?theme=light|medium|dark overrides */
+<script>/* the map's theme: light, always; ?theme=light|medium|dark still overrides for testing */
 (function(){ var q = null; try { q = new URLSearchParams(location.search).get("theme"); } catch (e) {}
-  var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
   var cur = document.documentElement.dataset.theme;   // a theme the viewer already set wins over the default
-  document.documentElement.dataset.theme = /^(light|medium|dark)$/.test(q || "") ? q : (cur || (dark ? "dark" : "medium")); })();</script>
+  document.documentElement.dataset.theme = /^(light|medium|dark)$/.test(q || "") ? q : (cur || "light"); })();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600&display=swap">
@@ -20,15 +19,6 @@
   --shadow:0 1px 2px rgba(21,33,44,.06),0 4px 16px rgba(21,33,44,.05);
   --display:"Overpass",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"Overpass Mono",ui-monospace,"SF Mono",Consolas,monospace;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --bg:#100b1a; --surface:#181124; --ink:#ece7f5; --ink2:#b2a8c4; --muted:#7d7391; --line:#2d2342;
-    --accent:#4cc9f0; --accent-soft:#12323f; --cool:#2f6f8f; --gap:#f0874a; --gap-soft:#3b2519; --watch-soft:#17332f; --other:#3a3052; --watch:#e3b341;
-    --r0:#2b1650; --r1:#5a2a8f; --r2:#9a4fc4; --r3:#d38be0; --r4:#f7d6f2;
-    --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.25);
-  }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
