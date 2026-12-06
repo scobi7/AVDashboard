@@ -388,6 +388,9 @@ def main(statewide=False, dst=None, findings_dst=None):
     # "</" is escaped so no string in the data (an OSM street name, say) can close the script element
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     tpl = open(os.path.join(HERE, "app", "template.html"), encoding="utf-8").read()
+    from avgap_data import BASE_THROUGH, THROUGH
+    if THROUGH != BASE_THROUGH:          # the record's period follows the last filing the outputs were built from
+        tpl = tpl.replace("2025Q1–2026Q2", f"2025Q1–{THROUGH}")
     route_js = open(os.path.join(HERE, "app", "route.js"), encoding="utf-8").read()
     assert "</script" not in route_js.lower()
     rpath = os.path.join(OUT, "route_network.json")

@@ -1,62 +1,62 @@
 {
- "tracts": 1775,
- "observed": 1319.0,
- "predicted_held_out": 1774.704577590534,
- "dmv_2019_24": 318.15000000000003,
+ "tracts": 6221,
+ "observed": 1523.0,
+ "predicted_held_out": 1937.0073834851864,
+ "dmv_2019_24": 327.15000000000003,
  "reference_index": 1.0,
  "evidence_scope": {
-  "clearly below": 1641,
-  "clearly above": 716,
-  "not distinguishable": 333
+  "clearly below": 1084,
+  "clearly above": 996,
+  "not distinguishable": 610
  },
  "evidence_scope_unlisted": {
-  "clearly below": 1140,
-  "clearly above": 179,
-  "not distinguishable": 151
+  "clearly below": 70,
+  "not distinguishable": 14,
+  "clearly above": 6
  },
- "cure_share_outside_envelope": 0.47492957746478875,
+ "cure_share_outside_envelope": 0.31875904195466964,
  "local_calibration": {
   "no factor": {
-   "obs_over_pred_all": 0.8594065658457616
+   "obs_over_pred_all": 0.8788556555488108
   },
   "C of the other regions": {
-   "obs_over_pred_all": 0.9160397497151428
+   "obs_over_pred_all": 0.9824161724609775
   },
   "C of the same county's other regions": {
-   "obs_over_pred_all": 0.7906574780753992
+   "obs_over_pred_all": 0.6996000916375738
   },
   "C from the region's own first two quarters": {
-   "obs_over_pred_all": 1.6756466652316027
+   "obs_over_pred_all": 1.6343892084503249
   },
   "own first two quarters x the other regions' growth": {
-   "obs_over_pred_all": 0.79619098874825
+   "obs_over_pred_all": 0.8269109872397391
   }
  },
  "local_coverage": {
   "no factor": {
-   "conformal_all": 0.8360655737704918,
-   "poisson_all": 0.8155737704918032,
-   "tracts": 244
+   "conformal_all": 0.6688524590163935,
+   "poisson_all": 0.8360655737704918,
+   "tracts": 305
   },
   "C of the other regions": {
-   "conformal_all": 0.7455357142857143,
-   "poisson_all": 0.78125,
-   "tracts": 224
+   "conformal_all": 0.62109375,
+   "poisson_all": 0.8203125,
+   "tracts": 256
   },
   "C of the same county's other regions": {
-   "conformal_all": 0.8858131487889274,
-   "poisson_all": 0.8235294117647058,
-   "tracts": 289
+   "conformal_all": 0.7592190889370932,
+   "poisson_all": 0.8763557483731019,
+   "tracts": 461
   },
   "C from the region's own first two quarters": {
-   "conformal_all": 0.8390804597701149,
-   "poisson_all": 0.8218390804597702,
-   "tracts": 174
+   "conformal_all": 0.6650246305418719,
+   "poisson_all": 0.8078817733990148,
+   "tracts": 203
   },
   "own first two quarters x the other regions' growth": {
-   "conformal_all": 0.7635658914728682,
-   "poisson_all": 0.7441860465116279,
-   "tracts": 258
+   "conformal_all": 0.5035460992907801,
+   "poisson_all": 0.7375886524822695,
+   "tracts": 282
   }
  }
 }
