@@ -80,24 +80,24 @@
   }
  },
  "validation": {
-  "listed_tracts": 1796,
-  "crashes": 324.0,
-  "spearman_rev3": 0.328,
-  "spearman_per_km_rev3": 0.457,
-  "spearman_rev2": 0.106,
-  "spearman_rev1": -0.199,
-  "spearman_crossings": 0.307,
-  "spearman_crash_model": 0.413,
-  "elasticity_rev3": 3.27,
-  "cpuc_base": 18.4,
-  "cpuc_rev3_offset": 16.9,
+  "listed_tracts": 6298,
+  "crashes": 333.0,
+  "spearman_rev3": 0.323,
+  "spearman_per_km_rev3": 0.455,
+  "spearman_rev2": 0.107,
+  "spearman_rev1": -0.193,
+  "spearman_crossings": 0.303,
+  "spearman_crash_model": 0.41,
+  "elasticity_rev3": 3.44,
+  "cpuc_base": 30.8,
+  "cpuc_rev3_offset": 31.7,
   "map_loco_min_spearman": 0.936,
-  "spearman_per_km_rev2": 0.036,
-  "spearman_per_km_crossings": 0.469,
+  "spearman_per_km_rev2": 0.034,
+  "spearman_per_km_crossings": 0.468,
   "cell_spearman_per_km": 0.357,
-  "cell_top_tenth_crashes": 0.579,
-  "cell_top_tenth_km": 0.131,
-  "cells": 8089,
+  "cell_top_tenth_crashes": 0.741,
+  "cell_top_tenth_km": 0.135,
+  "cells": 19444,
   "police_crashes": 365921,
   "police_layers": 10,
   "police_layers_own_up": 7,
@@ -190,6 +190,6 @@
     "raises_own": true
    }
   },
-  "text": "Checked against an independent record: in the 1,796 tracts AVs drove, the map ranks 324 DMV-reported autonomous-mode collisions (2019\u201324) per km of road within county at Spearman 0.46 (the road-length version it replaces: 0.04; crossing density alone: 0.47). At the 500 m cells it predicts, the riskiest tenth holds 58% of the crashes on 13% of the road km. No collision data were used to build it. Against 366k police-reported crashes (2022\u201324), 7 of the 10 specialised layers raise the share of their own kind of crash (not: junctions, shops & services (curbside), freeway ramps)."
+  "text": "Checked against an independent record: in the 6,298 tracts AVs drove, the map ranks 333 DMV-reported autonomous-mode collisions (2019\u201324) per km of road within county at Spearman 0.46 (the road-length version it replaces: 0.03; crossing density alone: 0.47). At the 500 m cells it predicts, the riskiest tenth holds 74% of the crashes on 14% of the road km. No collision data were used to build it. Against 366k police-reported crashes (2022\u201324), 7 of the 10 specialised layers raise the share of their own kind of crash (not: junctions, shops & services (curbside), freeway ramps)."
  }
 }

@@ -2,6 +2,8 @@
 
 **Live:** https://av-validation-gap-site.vercel.app
 
+**Data (6 Dec 2026):** this build uses Waymo's September 2026 (2026Q3) CPUC filing: 6,298 listed tracts in 18 counties (June: 1,796), crash map retrained on 2025Q1-2026Q3. The live site until now showed the June build. What moved between the two is in `outputs/COMPARISON_2026Q3.md` (ranking unchanged, Spearman 1.000; Flag 824 -> 53 in SF + LA because Waymo now lists most flagged tracts; decision support: 179 -> 6 tracts clearly above typical with no filing).
+
 UC Berkeley MIDS 210 capstone: where has California authorised driverless service without a
 public safety record? Every census tract gets two independent model scores plus a validation
 status, statewide (9,129 tracts).

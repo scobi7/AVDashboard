@@ -2,7 +2,13 @@
 Builds the MVP page: injects the notebook outputs into app/template.html.
 
     python build_app.py              ->  app/av-validation-gap-mvp.html  (San Francisco + Los Angeles)
+                                         app/av-validation-gap-findings.html  (the findings page)
     python build_app.py --statewide  ->  every California tract
+
+Two pages (10 Nov): the MVP is the map (tracts and "Plan a trip") with compact headline numbers and the ranked
+table; the findings cards, the charts of what drives each model, the company and filing charts, the method notes
+and the captions of the headline numbers are on the findings page (app/findings.html, sharing the MVP's styles
+and computing its numbers from the same data). Each page links to the other's published artifact.
 
 Inputs (written by notebooks 02, 03, 05, 06, 07, 08, 13, 17 and 19):
     outputs/tract_coverage_equity.csv
@@ -20,6 +26,10 @@ Inputs (written by notebooks 02, 03, 05, 06, 07, 08, 13, 17 and 19):
     outputs/disengagement_areas.csv     (nb 17: the same per county)
     outputs/disengagement_model.json    (nb 17: the headline numbers the page quotes, police-crash check per layer)
     outputs/synthetic_futures.json      (nb 19, optional: what a newly served county's own record would show)
+    outputs/route_network.json          (avgap_route.py, optional: the road network and model draws of the
+                                         "Plan a trip" view; app/route.js routes and scores trips in the page)
+    outputs/route_search.json           (avgap_search.py, optional: the trip planner's place search: OSM addresses,
+                                         places, streets and intersections; app/search.js searches it in the page)
     av_data/tl_2023_06_tract.zip        (TIGER 2023 tracts: map shapes and the state outline)
 
 Map shapes (M. Nguyen's site, deployed 2026-10-03): each tract is drawn as its outline when zoomed
@@ -50,6 +60,9 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "outputs")
 SCOPE_COUNTIES = ["San Francisco", "Los Angeles"]
+# the published artifacts, so each page can link to the other
+MAP_URL = "https://claude.ai/artifact/85GFe5Hrkfm9wymgJtzGfJ"
+FINDINGS_URL = "https://claude.ai/artifact/KE74vwA8u2XHoHAxCz5buw"
 
 
 def r(v, n):
@@ -89,32 +102,6 @@ def shapes(geoids):
     outline = [ring(q, 4) for p in state for q in parts(p.simplify(0.01, preserve_topology=True))
                if not q.is_empty]
     return polys, outline
-
-
-NEAR_FEATURES = ["log_density", "pct_multiunit", "pct_transit", "pct_walk_bike", "pct_no_vehicle", "log_income",
-                 "log_road_density", "share_arterial", "log_crossing_density", "log_signal_density"]
-
-
-def closest_listed(ex, served, pos, k=3):
-    """
-    For every tract not in a filing: its k closest listed tracts, [index on the map, distance], in the
-    standardised census + road space that the look-alikes use (geography is not a feature). Distances
-    are in units of the median nearest-neighbour distance among listed tracts, so 1 = a typical gap.
-    These are the places to test in to learn about the tract.
-    """
-    from sklearn.neighbors import NearestNeighbors
-    X = ex[NEAR_FEATURES]
-    ok = X.notna().all(axis=1).to_numpy() & served.notna().to_numpy()
-    Z = ((X - X[ok].mean()) / X[ok].std()).to_numpy()
-    listed = np.where(ok & (served.fillna(False).astype(bool).to_numpy()))[0]
-    nn = NearestNeighbors(n_neighbors=k + 1).fit(Z[listed])
-    scale = np.median(nn.kneighbors(Z[listed])[0][:, 1])
-    out = [None] * len(ex)
-    todo = np.where(ok & ~np.isin(np.arange(len(ex)), listed))[0]
-    dist, idx = nn.kneighbors(Z[todo], n_neighbors=k)
-    for row, d, ii in zip(todo, dist, idx):
-        out[row] = [[int(listed[j]), round(float(x / scale), 2)] for x, j in zip(d, ii)]
-    return out
 
 
 def explanations(t, geoids):
@@ -169,16 +156,44 @@ def explanations(t, geoids):
                      pos[near] if near in pos else [near, allt.county[near]], gaps])
     meta["gapFeatures"] = gap_feats
     return meta, {"feat": feat, "obs": obs, "anal": anal, "offCounties": off_counties,
-                  "near3": closest_listed(ex, t.set_index("GEOID").served_now.reindex(geoids), pos)}
+                  "near3": closest_listed(ex, t.set_index("GEOID").served_now.reindex(geoids))}
+
+
+# the census + road features the look-alikes use (geography is not a feature); from M. Nguyen's dashboard, 27 Oct
+NEAR_FEATURES = ["log_density", "pct_multiunit", "pct_transit", "pct_walk_bike", "pct_no_vehicle", "log_income",
+                 "log_road_density", "share_arterial", "log_crossing_density", "log_signal_density"]
+
+
+def closest_listed(ex, served, k=3):
+    """
+    For every tract on the map that is not in a filing: its k closest listed tracts on the map, [index, distance], in
+    the standardised feature space of the look-alikes. Distances are in units of the median nearest-neighbour distance
+    among listed tracts (1 = a typical gap); the page shows those within 2, the cut behind "far from any listed tract".
+    These are places a company could test in to learn about the tract, not proof that results carry over.
+    """
+    from sklearn.neighbors import NearestNeighbors
+    X = ex[NEAR_FEATURES]
+    ok = X.notna().all(axis=1).to_numpy() & served.notna().to_numpy()
+    Z = ((X - X[ok].mean()) / X[ok].std()).to_numpy()
+    listed = np.where(ok & served.fillna(False).astype(bool).to_numpy())[0]
+    nn = NearestNeighbors(n_neighbors=k + 1).fit(Z[listed])
+    scale = np.median(nn.kneighbors(Z[listed])[0][:, 1])
+    out = [None] * len(ex)
+    todo = np.where(ok & ~np.isin(np.arange(len(ex)), listed))[0]
+    if len(todo):
+        dist, idx = nn.kneighbors(Z[todo], n_neighbors=k)
+        for row, d, ii in zip(todo, dist, idx):
+            out[row] = [[int(listed[j]), round(float(x / scale), 2)] for x, j in zip(d, ii)]
+    return out
 
 
 def disengagement(geoids):
     """
     Notebook 17's layer, aligned with the map's tracts: [risk per mile (x an average California road
     mile), 90% lo, hi, largest term, reports per 1,000 miles at the 2024 median company, reports behind
-    the tract's road mix, [one term per specialised layer], pct of this tract's road length that is
-    freeway, the surface-road multiplier, the freeway multiplier], plus the numbers the page quotes and,
-    per layer, its feature, the reports naming its situation and the police-crash check (nb 17 section 5).
+    the tract's road mix, [one term per specialised layer], % of its road length that is freeway-type,
+    the surface-street multiplier, the freeway multiplier], plus the numbers the page quotes and, per
+    layer, its feature, the reports naming its situation and the police-crash check (nb 17 section 5).
     It is a separate model from the supervised-testing era and uses no crash data.
     """
     from avgap_disengage import FEATURE_LABEL, TIED, situation_of
@@ -212,35 +227,100 @@ def disengagement(geoids):
             "cpucBase": v["cpuc_base"], "cpucWith": v["cpuc_rev3_offset"], "locoMin": v["map_loco_min_spearman"],
             "referenceRate": m["reference_rate"], "freewayRoadLength": m["rho_road_length"],
             "freewayVehicleMiles": m["rho_vehicle_miles"], "layers": layers}
-    return rows, meta, keys
+    return rows, meta
 
 
-def disengagement_cells(geoids, keys):
+# Content-Security-Policy for both pages (12 Nov 2026). The pages are single files: every script and style is inline,
+# the only outside requests are the Google Fonts stylesheet and its font files, and nothing is fetched (the road
+# network and gazetteer are embedded and unpacked in the page). A <meta> CSP is honoured only inside <head>, so it
+# protects standalone copies (the zip, a self-hosted copy); on claude.ai the Artifact tool wraps the page in <body>,
+# where browsers ignore it and the platform's own headers apply. frame-ancestors and HSTS need real headers.
+CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; object-src 'none'; "
+       "base-uri 'none'; form-action 'none'")
+CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+# every page opens with these (standards mode, UTF-8, phone width), then the CSP, then the template (17 Nov)
+HEAD = ('<!doctype html>\n<meta charset="UTF-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n')
+
+
+def assurance():
+    """Notebook 25's held-out checks of the crash model, for the headline tile and the tract card (None if not built)."""
+    try:
+        cap = pd.read_csv(os.path.join(OUT, "assurance_capture.csv"))
+        cal = pd.read_csv(os.path.join(OUT, "assurance_calibration.csv"))
+        summ = json.load(open(os.path.join(OUT, "assurance.json"), encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    waymo, dmv = "Waymo CPUC collisions 2025-26", "DMV autonomous-mode crashes 2019-24"
+    ceil = "ceiling (ranked by the outcome itself)"
+
+    def c10(group, outcome, score="held-out crash model"):
+        x = cap[(cap.group == group) & (cap.outcome == outcome) & (cap.score == score) & (cap.basis == "road km")
+                & (cap.top_share == 0.10)].iloc[0]
+        return [round(float(x.captured), 4), round(float(x.lo), 4), round(float(x.hi), 4)]
+
+    held = cal[cal.kind == "county"].set_index("unit").C
+    return {"ref": summ["reference_index"], "tracts": summ["tracts"],
+            "cap": {"all": c10("all listed tracts", waymo), "dmv": c10("all listed tracts", dmv),
+                    "allCeil": c10("all listed tracts", waymo, ceil)[0],
+                    "sf": c10("San Francisco", waymo), "la": c10("Los Angeles", waymo),
+                    "sfCeil": c10("San Francisco", waymo, ceil)[0], "laCeil": c10("Los Angeles", waymo, ceil)[0]},
+            "C": {"sf": round(float(held["San Francisco"]), 2), "la": round(float(held["Los Angeles"]), 2)}}
+
+
+def decisions(geoids):
     """
-    Notebook 17's 500 m grid cells (`outputs/disengagement_cells.csv`), kept to the same tracts as
-    the map: [lon, lat, risk per mile, 90% lo, hi, reports per 1,000 miles at the 2024 median
-    company, largest specialised layer]. Lets the page show the disengagement layer at its native
-    grid resolution instead of averaged over a tract, with a switch to flip between the two.
+    avgap_decide's suggested next step, aligned with the map's tracts: [rule index, 90% range (0 clearly above,
+    1 clearly below, 2 not distinguishable), record (0 above expected, 1 in line, 2 below expected), similar places
+    listed (1/0)], None where a value does not apply. The inputs travel with the action so the card shows exactly what
+    the rule saw (the page's rounded ranges could flip a borderline case). Plus the rules' wording and, per county,
+    the factor family that most often raises its clearly-above tracts (the key-facts strip).
     """
-    from avgap_disengage import FEATURE_LABEL
-    gset = set(geoids)
-    c = pd.read_csv(os.path.join(OUT, "disengagement_cells.csv"), dtype={"GEOID": str})
-    c = c[c.GEOID.isin(gset)].reset_index(drop=True)
-    tv = c[["term:" + k for k in keys]].to_numpy()
-    rows = []
-    for j, x in enumerate(c.itertuples()):
-        terms = tv[j]
-        top = None
-        if np.isfinite(terms).any():
-            ix = int(np.nanargmax(terms))
-            if terms[ix] > 0:
-                top = FEATURE_LABEL[keys[ix]]
-        rows.append([r(x.lon, 4), r(x.lat, 4), r(x.risk_multiplier, 3), r(x.risk_multiplier_lo, 3),
-                     r(x.risk_multiplier_hi, 3), r(x.per_1k_miles, 3), top])
-    return rows
+    from avgap_decide import ACTIONS, KEYS, actions, insights
+    s, _ = actions()
+    ins = insights(s)
+    s = s.set_index("GEOID").reindex(geoids)
+    EV, REC = ["clearly above", "clearly below", "not distinguishable"], ["above", "in line", "below"]
+    rows = [None if pd.isna(x.action) else
+            [KEYS.index(x.action), EV.index(x.evidence) if x.evidence in EV else None,
+             REC.index(x.record) if x.record in REC else None, int(bool(x.like))]
+            for x in s.itertuples()]
+    rules = [{"key": k, "group": g, "label": lab, "todo": todo, "why": why} for k, g, lab, todo, why in ACTIONS]
+    counties = {c: {"topFamily": v["top_family"], "topFamilyTracts": v["top_family_tracts"],
+                    "clearlyAbove": v["clearly_above"]} for c, v in ins.items()}
+    return rows, {"rules": rules, "counties": counties}
 
 
-def main(statewide=False):
+def build_stamp():
+    """What this page was built from: date, commit (if in a git checkout) and the notebooks behind the outputs."""
+    import datetime
+    import subprocess
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=HERE, capture_output=True, text=True,
+                                timeout=10).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        commit = None
+    return {"date": datetime.date.today().isoformat(), "commit": commit, "notebooks": "02–25"}
+
+
+def findings_page(data, tpl):
+    """The findings page: app/findings.html with the MVP's styles and the data it needs (no map shapes)."""
+    import re
+    style = re.search(r"<style>.*?</style>", tpl, flags=re.S).group(0)
+    keep = {k: v for k, v in data.items() if k not in ("tractPolys", "outline")}
+    blob = json.dumps(keep, separators=(",", ":")).replace("</", "<\\/")
+    page = open(os.path.join(HERE, "app", "findings.html"), encoding="utf-8").read()
+    return HEAD + CSP_META + (page.replace("<!--__STYLE__-->", style).replace("__MAP_URL__", MAP_URL)
+                       .replace("/*__DATA__*/null", blob))
+
+
+def main(statewide=False, dst=None, findings_dst=None):
+    # data contracts (avgap_contracts.py): a broken output stops the build instead of shipping a wrong map
+    from avgap_contracts import check_all
+    problems = check_all()
+    if problems:
+        raise SystemExit("data contracts failed:\n  " + "\n  ".join(problems))
     t = pd.read_csv(os.path.join(OUT, "tract_coverage_equity.csv"), dtype={"GEOID": str})
     sc = pd.read_csv(os.path.join(OUT, "tract_scores.csv"), dtype={"GEOID": str})
     t = t.merge(sc[["GEOID", "status", "risk_index", "analogue_coverage", "ood_distance",
@@ -282,9 +362,8 @@ def main(statewide=False):
               for x in t.itertuples()]
 
     explain, extra = explanations(t, [x[9] for x in tracts])
-    geoids = [x[9] for x in tracts]
-    extra["dis"], extra["disMeta"], dis_keys = disengagement(geoids)
-    extra["disCells"] = disengagement_cells(geoids, dis_keys)
+    extra["dis"], extra["disMeta"] = disengagement([x[9] for x in tracts])
+    extra["act"], extra["decide"] = decisions([x[9] for x in tracts])
     fut = os.path.join(OUT, "synthetic_futures.json")
     extra["futures"] = json.load(open(fut, encoding="utf-8")) if os.path.exists(fut) else None
 
@@ -304,13 +383,31 @@ def main(statewide=False):
     data = {"counties": counties, "authorised": [c for c in auth if c in counties], "tracts": tracts,
             "filedCounties": filed,
             "tractPolys": polys, "risk": risk, "series": series, "asOf": series[-1]["m"],
-            "context": context, "outline": outline, "explain": explain, **extra}
-    blob = json.dumps(data, separators=(",", ":"))
+            "context": context, "outline": outline, "explain": explain, "assurance": assurance(),
+            "build": build_stamp(), **extra}
+    # "</" is escaped so no string in the data (an OSM street name, say) can close the script element
+    blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     tpl = open(os.path.join(HERE, "app", "template.html"), encoding="utf-8").read()
-    html = tpl.replace("/*__DATA__*/null", blob)
-    dst = os.path.join(HERE, "app", "av-validation-gap-mvp.html")
+    from avgap_data import BASE_THROUGH, THROUGH
+    if THROUGH != BASE_THROUGH:          # the record's period follows the last filing the outputs were built from
+        tpl = tpl.replace("2025Q1–2026Q2", f"2025Q1–{THROUGH}")
+    route_js = open(os.path.join(HERE, "app", "route.js"), encoding="utf-8").read()
+    assert "</script" not in route_js.lower()
+    rpath = os.path.join(OUT, "route_network.json")
+    route = open(rpath, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(rpath) else "null"
+    search_js = open(os.path.join(HERE, "app", "search.js"), encoding="utf-8").read()
+    assert "</script" not in search_js.lower()
+    spath = os.path.join(OUT, "route_search.json")
+    search = open(spath, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(spath) else "null"
+    html = HEAD + CSP_META + (tpl.replace("/*__ROUTE_JS__*/", route_js).replace("/*__ROUTE__*/null", route)
+            .replace("/*__SEARCH_JS__*/", search_js).replace("/*__SEARCH__*/null", search)
+            .replace("/*__DATA__*/null", blob).replace("__FINDINGS_URL__", FINDINGS_URL))
+    dst = dst or os.path.join(HERE, "app", "av-validation-gap-mvp.html")
     open(dst, "w", encoding="utf-8").write(html)
     print(f"wrote {dst} ({os.path.getsize(dst)/1e6:.2f} MB, {len(tracts):,} tracts, scope: {context['scope']})")
+    fdst = findings_dst or os.path.join(os.path.dirname(dst), "av-validation-gap-findings.html")
+    open(fdst, "w", encoding="utf-8").write(findings_page(data, tpl))
+    print(f"wrote {fdst} ({os.path.getsize(fdst)/1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

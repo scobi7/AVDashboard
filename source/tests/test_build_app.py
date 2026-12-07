@@ -35,6 +35,11 @@ def test_page_builds(tmp_path):
     # M. Nguyen's dashboard fields (27 Oct): closest listed tracts, each tract's road mix and surface / freeway scores
     assert len(data["near3"]) == 2742 and any(data["near3"])
     assert all(d is None or len(d) == 10 for d in data["dis"])
+    # decision support (24 Nov): one suggested next step per tract, the rules' wording, the workflow and the card line
+    assert len(data["act"]) == 2742 and all(a is None or (len(a) == 4 and 0 <= a[0] < len(data["decide"]["rules"]))
+                                             for a in data["act"])
+    assert {r["key"] for r in data["decide"]["rules"]} >= {"review", "evidence_first", "candidate", "no_call"}
+    assert 'id="flow"' in html and "What to do here" in html and 'data-layer="act"' in html
     assert os.path.exists(build_app.OUT)
     # doctype, charset and viewport, then the CSP (a <meta> CSP counts only in <head>) before any script; no external
     # scripts; the only outside stylesheet is Google Fonts
