@@ -1331,7 +1331,11 @@ async function showGroup(name, idx){
     $("#s-listed").innerHTML = fmt(T.length) + ' <small>' + X.scope + '</small>';
     $("#s-check").closest(".stat").hidden = true;
   }
-  $("#s-gap").innerHTML = X.noFiling + ' <small>of ' + X.authorised + ' authorised counties have no deployment filing (' + (X.noFilingResidents / 1e6).toFixed(1) + 'M residents)</small>';
+  // once every authorised county has a filing, the gap left is the authorised tracts outside the latest one
+  const rest = X.noFiling ? [] : T.filter(t => isAuth(t) && !t[8]);
+  if (rest.length) $("#s-gap").previousElementSibling.textContent = "Beyond the latest filing";
+  $("#s-gap").innerHTML = rest.length ? fmt(rest.length) + ' <small>authorised tracts, home to ' + (rest.reduce((a, t) => a + t[3], 0) / 1e6).toFixed(1) + 'M residents</small>' :
+    X.noFiling + ' <small>of ' + X.authorised + ' authorised counties have no deployment filing (' + (X.noFilingResidents / 1e6).toFixed(1) + 'M residents)</small>';
   if (D.assurance){   // notebook 25: collisions on the tenth of listed road km the held-out crash model ranks highest
     $("#s-agree-eb").textContent = "Crash model, on places it never saw";
     $("#s-agree").innerHTML = Math.round(100 * D.assurance.cap.all[0]) + '% <small>of collisions on the top 10% of road</small>';

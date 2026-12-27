@@ -177,7 +177,9 @@ const polTip = l => "Police-reported crashes (CCRS 2022–24): in 500 m cells de
     $("#s-listed-p").textContent = "Each has a crash-risk percentile with a 90% range. " + fmt(served) + " are in Waymo's current service area (CPUC filing, " + D.asOf + "); the rest are scored as if served at a typical level.";
     $("#s-check").closest(".stat").hidden = true;
   }
-  $("#s-gap").innerHTML = X.noFiling + ' <small>of ' + X.authorised + ' counties</small>';
+  const auth = new Set(D.authorised), rest = X.noFiling ? [] : T.filter(t => auth.has(D.counties[t[2]]) && !t[8]);
+  if (rest.length) $("#s-gap").previousElementSibling.textContent = "Beyond the latest filing";
+  $("#s-gap").innerHTML = rest.length ? fmt(rest.length) + ' <small>authorised tracts</small>' : X.noFiling + ' <small>of ' + X.authorised + ' counties</small>';
   if (D.assurance){
     const A = D.assurance, pc = v => Math.round(100 * v) + "%";
     $("#s-agree-eb").textContent = "Crash model, on places it never saw";
@@ -190,7 +192,8 @@ const polTip = l => "Police-reported crashes (CCRS 2022–24): in 500 m cells de
       "× those in Los Angeles, so the map shows a relative index (notebook 25). The two crash records also agree:";
   }
   if (D.build) $("#buildstamp").textContent = "Built " + D.build.date + (D.build.commit ? " from commit " + D.build.commit : "") + " · notebooks " + D.build.notebooks + " · filings through " + D.asOf + ".";
-  $("#s-gap-p").textContent = "The CPUC authorised driverless service in " + X.authorised + " counties on 14 Aug 2026. " + X.noFiling + " have no deployment filing, so " + (X.noFilingResidents / 1e6).toFixed(1) + "M residents have no local crash record to model." +
+  $("#s-gap-p").textContent = "The CPUC authorised driverless service in " + X.authorised + " counties on 14 Aug 2026. " + (rest.length ? "Each now has tracts in a deployment filing, but " + fmt(rest.length) + " authorised tracts (" + (rest.reduce((a, t) => a + t[3], 0) / 1e6).toFixed(1) + "M residents) are outside the latest one." :
+      X.noFiling + " have no deployment filing, so " + (X.noFilingResidents / 1e6).toFixed(1) + "M residents have no local crash record to model.") +
     (FUT ? " Once service starts, a county’s own record takes about " + futWhen() + " to test the map (simulated futures, notebook 19)." : "");
   $("#asof").textContent = D.asOf;
 })();
